@@ -1,8 +1,18 @@
 {
   "functions": {
-    "api/*.py": { "maxDuration": 60, "memory": 1024 }
+    "api/*.py": {
+      "maxDuration": 60
+    }
   },
   "headers": [
-    { "source": "/fonts/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }] }
+    {
+      "source": "/fonts/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    }
   ]
 }
