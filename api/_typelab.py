@@ -2,7 +2,9 @@
 
 Every outline comes from the open base font. Nothing here reads a non-open font.
 """
-import io, json, math, os, re, time, zipfile, hashlib, urllib.request, urllib.parse
+import io, json, math, os, re, sys, time, zipfile, hashlib, urllib.request, urllib.parse
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import _shape
 from fontTools.ttLib import TTFont
 from fontTools.varLib import instancer
 
@@ -162,7 +164,17 @@ def info(family, filename=None):
         "glyphs": font["maxp"].numGlyphs, "upm": font["head"].unitsPerEm,
         "designer": name.getDebugName(9) or "", "copyright": name.getDebugName(0) or "",
         "licence": lic_kind, "rfn": rfn, "outline": "TrueType" if "glyf" in font else "CFF",
+        "metrics": _metrics(font),
     }
+
+
+def _metrics(font):
+    try:
+        c = _shape.Ctx(instantiate(font, {}) if "fvar" in font else font)
+        k = 1000 / font["head"].unitsPerEm
+        return {"xh": round(c.xh * k), "cap": round(c.cap * k), "asc": round(c.asc * k), "desc": round(c.desc * k), "fig": round(c.fig * k)}
+    except Exception:
+        return None
 
 
 FEATURE_LABELS = {"salt": "Stylistic alternates", "case": "Case-sensitive forms", "tnum": "Tabular figures",
@@ -205,62 +217,6 @@ def apply_word_space(font, units):
     if g:
         adv, lsb = font["hmtx"][g]
         font["hmtx"][g] = (max(adv + units, 0), lsb)
-
-
-def round_corners(font, radius):
-    """Round every straight-to-straight corner with a quadratic curve. TrueType outlines only."""
-    radius = float(radius)
-    if radius <= 0 or "glyf" not in font:
-        return 0
-    from fontTools.ttLib.tables._g_l_y_f import GlyphCoordinates
-    glyf = font["glyf"]
-    changed = 0
-    for gname in font.getGlyphOrder():
-        g = glyf[gname]
-        if g.isComposite() or g.numberOfContours <= 0:
-            continue
-        coords = list(g.coordinates)
-        flags = list(g.flags)
-        ends = list(g.endPtsOfContours)
-        new_c, new_f, new_e = [], [], []
-        start = 0
-        for end in ends:
-            pts = coords[start:end + 1]
-            fl = [f & 1 for f in flags[start:end + 1]]
-            n = len(pts)
-            out_p, out_f = [], []
-            for i in range(n):
-                p, on = pts[i], fl[i]
-                pv, pn = pts[i - 1], pts[(i + 1) % n]
-                if on and fl[i - 1] and fl[(i + 1) % n] and n >= 3:
-                    v1 = (pv[0] - p[0], pv[1] - p[1])
-                    v2 = (pn[0] - p[0], pn[1] - p[1])
-                    l1, l2 = math.hypot(*v1), math.hypot(*v2)
-                    if l1 > 1 and l2 > 1:
-                        cosang = (v1[0] * v2[0] + v1[1] * v2[1]) / (l1 * l2)
-                        if cosang > -0.94:  # a real corner, not a near-straight point
-                            r = min(radius, 0.45 * l1, 0.45 * l2)
-                            if r >= 1:
-                                a = (round(p[0] + v1[0] / l1 * r), round(p[1] + v1[1] / l1 * r))
-                                b = (round(p[0] + v2[0] / l2 * r), round(p[1] + v2[1] / l2 * r))
-                                out_p += [a, p, b]
-                                out_f += [1, 0, 1]
-                                changed += 1
-                                continue
-                out_p.append(p)
-                out_f.append(on)
-            new_c += out_p
-            new_f += out_f
-            new_e.append(len(new_c) - 1)
-            start = end + 1
-        g.coordinates = GlyphCoordinates(new_c)
-        g.flags = bytearray(new_f)
-        g.endPtsOfContours = new_e
-        from fontTools.ttLib.tables import ttProgram
-        g.program = ttProgram.Program()
-        g.program.fromBytecode(b"")
-        g.recalcBounds(glyf)
-    return changed
 
 
 def _single_subs(font, tag):
@@ -325,7 +281,7 @@ def subset_basic(font):
     opts.name_IDs = ["*"]
     opts.notdef_outline = True
     s = subset.Subsetter(opts)
-    s.populate(unicodes=list(range(0x20, 0x7F)) + list(range(0xA0, 0x180)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x2122, 0x2190, 0x2191, 0x2192, 0x2193, 0x2197, 0x2198])
+    s.populate(unicodes=list(range(0x20, 0x7F)) + list(range(0xA0, 0x180)) + [0x2013, 0x2014, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2026, 0x20AC, 0x2122, 0x2190, 0x2191, 0x2192, 0x2193, 0x2197, 0x2198, 0x2212] + list(range(0x2460, 0x2474)))
     s.subset(font)
 
 
@@ -350,7 +306,8 @@ def rename(font, family, style, base_meta, licence_kind, version="0.100"):
             1: family if rib else f"{family} {style}", 2: style if rib else "Regular",
             3: f"{version};{HOLDER};{ps}", 4: f"{family} {style}",
             5: f"Version {version}; made with MRAD Type Lab from {base_meta['family']}",
-            6: ps, 8: HOLDER, 9: f"{base_meta.get('designer','')} (original design); shaped in MRAD Type Lab",
+            6: ps, 8: HOLDER,
+            9: (f"{base_meta['by']} for {HOLDER}; " if base_meta.get("by") else "") + f"{base_meta.get('designer','')} (original design); shaped in MRAD Type Lab",
             13: lic_desc, 14: lic_url, 16: family, 17: style}
     for k, v in vals.items():
         n.setName(v, k, 3, 1, 0x409)
@@ -432,29 +389,80 @@ def _save(font):
 
 # ---------- the two jobs ----------
 
-def make_style(base, meta, licence_kind, family_name, style, skin, preview=False):
-    font = open_font(base)
+_BASIC = {}
+
+
+def _basic(base, no_kern=False):
+    """Basic-Latin subset of a skeleton, cached per warm server. no_kern drops GPOS (slowest table to instance)."""
+    import hashlib
+    key = (hashlib.sha1(base).hexdigest(), no_kern)
+    if key not in _BASIC:
+        f = open_font(base)
+        subset_basic(f)
+        if no_kern and "GPOS" in f:
+            del f["GPOS"]
+        if len(_BASIC) > 8:
+            _BASIC.clear()
+        _BASIC[key] = _save(f)
+    return _BASIC[key]
+
+
+def make_style(base, meta, licence_kind, family_name, style, skin, preview=False, fam=None, subset=True, version="0.100", no_kern=False):
+    fam = fam or {}
     axes = {k: float(v) for k, v in (style.get("axes") or {}).items()}
+    # Previews start from a cached basic-Latin subset: instancing a few hundred glyphs is far faster than thousands.
+    font = open_font(_basic(base, no_kern)) if preview else open_font(base)
     font = instantiate(font, axes)
-    if preview:
-        subset_basic(font)
-    else:
+    if not preview and subset:
         subset_latin(font)
     upm = font["head"].unitsPerEm
+    done = _shape.apply(font, fam, style, skin)
     apply_tracking(font, float(style.get("track", 0)) * upm)
     apply_word_space(font, float(style.get("word", 0)) * upm)
-    round_corners(font, float(skin.get("corner", 0)) * upm / 1000)
     bake_features(font, skin.get("features"))
     font["OS/2"].usWeightClass = weight_class(axes, font)
-    rename(font, family_name, style.get("name", "Regular"), meta, licence_kind)
+    rename(font, family_name, style.get("name", "Regular"), meta, licence_kind, version)
     return _save(font)
 
 
 def preview(req):
     base, fname, m = base_bytes(req["family"], req.get("file"))
     meta = {"family": req["family"], "copyright": "", "designer": ""}
-    ttf = make_style(base, meta, "OFL", "Type Lab Preview", req.get("style", {}), req.get("skin", {}), preview=True)
+    ttf = make_style(base, meta, "OFL", "Type Lab Preview", req.get("style", {}), req.get("skin", {}), preview=True, fam=req.get("fam", {}))
     return to_woff2(ttf)
+
+
+def _glyph_svg(font, ch):
+    from fontTools.pens.svgPathPen import SVGPathPen
+    cmap = font.getBestCmap()
+    g = cmap.get(ord(ch))
+    if not g:
+        return None
+    gs = font.getGlyphSet()
+    pen = SVGPathPen(gs)
+    gs[g].draw(pen)
+    adv, lsb = font["hmtx"][g]
+    gl = font["glyf"][g] if "glyf" in font else None
+    if gl is not None:
+        gl.recalcBounds(font["glyf"])
+    xmin, xmax = (getattr(gl, "xMin", 0), getattr(gl, "xMax", 0)) if gl is not None else (lsb, adv)
+    return {"d": pen.getCommands(), "adv": adv, "lsb": int(xmin), "rsb": int(adv - xmax), "name": g,
+            "points": sum(len(c) for c in [gl.coordinates]) if gl is not None and not gl.isComposite() and gl.numberOfContours > 0 else 0}
+
+
+def glyph(req):
+    """Outline of one character before and after the recipe, with the font's guide lines."""
+    ch = (req.get("char") or "a")[:1]
+    base, fname, m = base_bytes(req["family"], req.get("file"))
+    style = req.get("style", {})
+    before = open_font(_basic(base, True))
+    before = instantiate(before, {k: float(v) for k, v in (style.get("axes") or {}).items()})
+    meta = {"family": req["family"], "copyright": "", "designer": ""}
+    after = open_font(make_style(base, meta, "OFL", "Type Lab Preview", style, req.get("skin", {}), preview=True, fam=req.get("fam", {}), no_kern=True))
+    def guides(f):
+        os2 = f["OS/2"]; ctx = _shape.Ctx(f)
+        return {"upm": f["head"].unitsPerEm, "xh": int(ctx.xh), "cap": int(ctx.cap), "asc": int(ctx.asc), "desc": int(ctx.desc)}
+    return {"char": ch, "before": _glyph_svg(before, ch), "after": _glyph_svg(after, ch), "guides": guides(after), "guidesBefore": guides(before)}
 
 
 def build(recipe):
@@ -471,6 +479,13 @@ def build(recipe):
             raise TypeLabError(f'The new name can\'t contain "{r}": it is the original font\'s reserved name.')
     src = open_font(base)
     meta = {"family": family, "copyright": src["name"].getDebugName(0) or "", "designer": src["name"].getDebugName(9) or ""}
+    m2 = recipe.get("meta") or {}
+    by = re.sub(r"[^A-Za-z0-9 ,.'-]", "", str(m2.get("designer", "")))[:60].strip()
+    if by:
+        meta["by"] = by
+    version = str(m2.get("version") or "0.100")
+    if not re.match(r"^\d{1,3}\.\d{3}$", version):
+        raise TypeLabError("Version should look like 1.000 or 0.200.")
     formats = set(recipe.get("formats") or ["otf", "ttf", "woff2"])
     styles = recipe.get("styles") or [{"name": "Regular", "axes": {}}]
     names = [s.get("name", "Regular").strip() or "Regular" for s in styles]
@@ -481,7 +496,7 @@ def build(recipe):
     z = zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED)
     built = []
     for s in styles:
-        ttf = make_style(base, meta, lic["kind"], new_name, s, recipe.get("skin", {}))
+        ttf = make_style(base, meta, lic["kind"], new_name, s, recipe.get("skin", {}), fam=recipe.get("fam", {}), version=version)
         ps = TTFont(io.BytesIO(ttf))["name"].getDebugName(6)
         if "ttf" in formats:
             z.writestr(f"{folder}/TTF/{ps}.ttf", ttf)

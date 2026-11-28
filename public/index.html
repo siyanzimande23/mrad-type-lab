@@ -15,7 +15,7 @@
   <div class="intro-in">
     <div class="intro-top">
       <span class="brand">MakeReign<sup>®</sup></span>
-      <span class="mono">MRAD Type Lab · v0.1 beta</span>
+      <span class="mono">MRAD Type Lab · v0.2 beta</span>
     </div>
     <h1 class="display">Build a typeface<br>from the bones up</h1>
     <p class="lead">Every typeface starts as a skeleton. Pick an open-source font, shape its form, give it character, and download a font family that's yours to use.</p>
@@ -31,12 +31,21 @@
     </ol>
     <p class="note">Type Lab turns the exploring into minutes and automates the production, so you can spend your time on how it looks.</p>
 
+    <div class="rule-head"><span class="mono">What each control really does</span></div>
+    <ul class="legend">
+      <li><span class="tag t-axis">Axis</span><span>Moves through the skeleton's own design space. The cleanest result, drawn by the original designer.</span></li>
+      <li><span class="tag t-outline">Outline</span><span>The Lab moves the actual points of every letter. Real changes that ship in your fonts.</span></li>
+      <li><span class="tag t-spacing">Spacing</span><span>Changes advance widths, sidebearings and kerning tables.</span></li>
+      <li><span class="tag t-metrics">Metrics</span><span>Changes the vertical metrics apps use for line spacing.</span></li>
+      <li><span class="tag t-glyph">Glyph work</span><span>Needs letters to be drawn. Listed so you know it matters; drawing arrives in a later version.</span></li>
+    </ul>
+
     <div class="rule-head"><span class="mono">How Type Lab works</span></div>
     <ol class="layers">
-      <li><span class="mono">01</span><b>Skeleton</b><span>Choose the bones: any open font on Google Fonts, by category.</span></li>
-      <li><span class="mono">02</span><b>Body</b><span>Shape the form: weight, width, proportions, contrast and spacing, per style.</span></li>
-      <li><span class="mono">03</span><b>Skin</b><span>Add the character: corners and built-in alternates, with more details coming.</span></li>
-      <li><span class="mono">04</span><b>Export</b><span>Name it and take it: OTF, TTF and web fonts, licence included.</span></li>
+      <li><span class="mono">01</span><b>Skeleton</b><span>Pick the bones from any open font, then set the proportions: x-height, caps, ascenders, descenders, width.</span></li>
+      <li><span class="mono">02</span><b>Body</b><span>Weight, stroke contrast, construction, spacing and posture, per style.</span></li>
+      <li><span class="mono">03</span><b>Skin</b><span>Corners, ink traps, alternates and symbols: the details people remember.</span></li>
+      <li><span class="mono">04</span><b>Export</b><span>Metrics, metadata, OpenType features, formats and a specimen.</span></li>
     </ol>
     <div class="intro-foot">
       <button class="btn primary" id="startBtn">Start with a skeleton</button>
@@ -49,11 +58,12 @@
   <div class="top-l">
     <span class="brand">MakeReign<sup>®</sup></span>
     <span class="title">MRAD Type Lab</span>
-    <span class="pill">v0.1 beta</span>
+    <span class="pill">v0.2 beta</span>
   </div>
   <nav class="steps" id="steps"></nav>
   <div class="top-r">
     <button class="btn ghost sm" id="howBtn">How it works</button>
+    <button class="btn ghost sm" id="setupsBtn">Setups</button>
     <button class="btn ghost sm" id="recipeBtn">Recipe</button>
   </div>
 </header>
@@ -64,10 +74,14 @@
     <div class="toolbar">
       <div class="seg" id="views"></div>
       <input id="sample" class="input" type="text" value="" placeholder="Type to preview" aria-label="Sample text">
+      <button class="btn ghost sm" id="holdBtn" title="Hold to see the untouched skeleton (or hold the \ key)">Hold for original</button>
       <label class="tog"><input type="checkbox" id="cmp"> Compare</label>
       <label class="tog"><input type="checkbox" id="dark"> Dark</label>
     </div>
-    <div class="canvas" id="canvas"></div>
+    <div class="stage-body">
+      <div class="canvas" id="canvas"></div>
+      <aside class="inspector" id="inspector" hidden></aside>
+    </div>
     <div class="status mono" id="status">Pick a skeleton to begin</div>
   </section>
 </main>
@@ -77,6 +91,12 @@
   <p class="fine">Your settings as a file. Copy it to save or share, or paste one in to pick up where someone left off.</p>
   <textarea id="recipeTxt" rows="12" spellcheck="false"></textarea>
   <div class="dlg-f"><button class="btn ghost sm" id="copyRecipe">Copy</button><button class="btn sm" id="loadRecipe">Load pasted recipe</button></div>
+</dialog>
+<dialog id="setupsDlg">
+  <div class="dlg-h"><span class="mono">Saved setups</span><button class="x" id="setupsX" aria-label="Close">×</button></div>
+  <p class="fine">Snapshots of everything: skeleton, proportions, styles, skin and export settings. Saved in this browser.</p>
+  <div class="row" style="margin-top:12px"><input class="input" id="setupName" placeholder="Name this setup, e.g. Pitch v1" style="flex:1" maxlength="40"><button class="btn sm" id="saveSetup">Save current</button></div>
+  <div id="setupList" class="setups"></div>
 </dialog>
 <div class="toast" id="toast"></div>
 <script src="app.js"></script>

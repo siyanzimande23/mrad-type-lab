@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 API = os.path.join(ROOT, "api")
 sys.path.insert(0, API)
 mods = {}
-for name in ("catalogue", "info", "font", "preview", "build"):
+for name in ("catalogue", "info", "font", "preview", "build", "glyph"):
     spec = importlib.util.spec_from_file_location(name, os.path.join(API, name + ".py"))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); mods[name] = m.handler
 
