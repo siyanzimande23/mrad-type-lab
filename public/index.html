@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MRAD Type Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Intro: what goes into a typeface, and how the Lab works -->
+<section id="intro" class="intro" hidden>
+  <div class="intro-in">
+    <div class="intro-top">
+      <span class="brand">MakeReign<sup>®</sup></span>
+      <span class="mono">MRAD Type Lab · v0.1 beta</span>
+    </div>
+    <h1 class="display">Build a typeface<br>from the bones up</h1>
+    <p class="lead">Every typeface starts as a skeleton. Pick an open-source font, shape its form, give it character, and download a font family that's yours to use.</p>
+
+    <div class="rule-head"><span class="mono">How a typeface is made</span><span class="mono quiet">4 to 12+ weeks in a studio</span></div>
+    <ol class="process">
+      <li><b>Brief</b><span>What it's for, where it lives, how it should feel.</span></li>
+      <li><b>Control letters</b><span>n, o, H and O set the weight, curves and proportions.</span></li>
+      <li><b>Refine</b><span>Tighten the direction until the letters agree.</span></li>
+      <li><b>Alphabet</b><span>Extend the logic to every letter and weight.</span></li>
+      <li><b>Characters</b><span>Figures, punctuation, accents, alternates.</span></li>
+      <li><b>Production</b><span>Spacing, kerning, metrics, naming and testing.</span></li>
+    </ol>
+    <p class="note">Type Lab turns the exploring into minutes and automates the production, so you can spend your time on how it looks.</p>
+
+    <div class="rule-head"><span class="mono">How Type Lab works</span></div>
+    <ol class="layers">
+      <li><span class="mono">01</span><b>Skeleton</b><span>Choose the bones: any open font on Google Fonts, by category.</span></li>
+      <li><span class="mono">02</span><b>Body</b><span>Shape the form: weight, width, proportions, contrast and spacing, per style.</span></li>
+      <li><span class="mono">03</span><b>Skin</b><span>Add the character: corners and built-in alternates, with more details coming.</span></li>
+      <li><span class="mono">04</span><b>Export</b><span>Name it and take it: OTF, TTF and web fonts, licence included.</span></li>
+    </ol>
+    <div class="intro-foot">
+      <button class="btn primary" id="startBtn">Start with a skeleton</button>
+      <p class="fine">Built only on open-source fonts (SIL OFL or Apache). What you make stays under that licence: free for client work, not for resale.</p>
+    </div>
+  </div>
+</section>
+
+<header class="top">
+  <div class="top-l">
+    <span class="brand">MakeReign<sup>®</sup></span>
+    <span class="title">MRAD Type Lab</span>
+    <span class="pill">v0.1 beta</span>
+  </div>
+  <nav class="steps" id="steps"></nav>
+  <div class="top-r">
+    <button class="btn ghost sm" id="howBtn">How it works</button>
+    <button class="btn ghost sm" id="recipeBtn">Recipe</button>
+  </div>
+</header>
+
+<main class="app">
+  <aside class="panel" id="panel"></aside>
+  <section class="stage">
+    <div class="toolbar">
+      <div class="seg" id="views"></div>
+      <input id="sample" class="input" type="text" value="" placeholder="Type to preview" aria-label="Sample text">
+      <label class="tog"><input type="checkbox" id="cmp"> Compare</label>
+      <label class="tog"><input type="checkbox" id="dark"> Dark</label>
+    </div>
+    <div class="canvas" id="canvas"></div>
+    <div class="status mono" id="status">Pick a skeleton to begin</div>
+  </section>
+</main>
+
+<dialog id="recipeDlg">
+  <div class="dlg-h"><span class="mono">Recipe</span><button class="x" id="dlgX" aria-label="Close">×</button></div>
+  <p class="fine">Your settings as a file. Copy it to save or share, or paste one in to pick up where someone left off.</p>
+  <textarea id="recipeTxt" rows="12" spellcheck="false"></textarea>
+  <div class="dlg-f"><button class="btn ghost sm" id="copyRecipe">Copy</button><button class="btn sm" id="loadRecipe">Load pasted recipe</button></div>
+</dialog>
+<div class="toast" id="toast"></div>
+<script src="app.js"></script>
+</body>
+</html>
