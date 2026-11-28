@@ -7,7 +7,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 API = os.path.join(ROOT, "api")
 sys.path.insert(0, API)
 mods = {}
-for name in ("catalogue", "info", "font", "preview", "build", "glyph"):
+for name in ("catalogue", "info", "font", "model", "instance", "buildstyle", "extras"):
     spec = importlib.util.spec_from_file_location(name, os.path.join(API, name + ".py"))
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); mods[name] = m.handler
 
@@ -38,7 +38,7 @@ class Dev(SimpleHTTPRequestHandler):
         pass
 
 for name, h in mods.items():  # give dev handler access to helper methods
-    for attr in ("send", "query", "body", "guard"):
+    for attr in ("send", "send_gz", "query", "body", "guard"):
         setattr(Dev, attr, getattr(h, attr))
 
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 3000

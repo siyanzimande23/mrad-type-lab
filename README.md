@@ -1,7 +1,7 @@
 # MRAD Type Lab
 
 Design a typeface from the bones up: pick an open-source skeleton, shape its body, add skin, download a font family.
-v0.2 beta, built for MakeReign's Art Direction chapter.
+v0.3 beta, built for MakeReign's Art Direction chapter.
 
 ## Run it locally
 ```
@@ -16,22 +16,34 @@ Open http://localhost:3000. It fetches fonts from Google Fonts, so you need to b
 3. Deploy. Add the link to the MR.Labs Journey dashboard.
 
 ## What it does
-- **Skeleton (foundations):** every open Latin family on Google Fonts (refreshed daily), with a capability summary
-  (axes, outline editing, alternates, figure options). Proportions: x-height, cap height, ascenders, descenders,
-  figure height and letter width, all as real outline edits that keep stroke thickness.
-- **Body:** any number of styles. Per style: design axes, weight and stroke contrast (vertical stems, horizontal
-  strokes), curve tension, sidebearings, tracking, word space, kerning strength and slant.
-- **Skin:** corner radius, ink traps, built-in alternates and figure styles baked in as defaults.
-- **Export:** family name, designer, version, line gap, OpenType feature summary, OTF/TTF/WOFF2, licence, README,
-  specimen and recipe in one zip.
-- **Preview:** Alphabet (default), Consistency (n o H O, spacing fence), Words, Paragraph, Numerals & Symbols,
-  Glyphs and Waterfall. Click any letter for the glyph inspector: before and after outlines, guides, advance width,
-  sidebearings and point count. Hold the button (or the \ key) to see the untouched skeleton; Compare shows both.
-- **Saved setups:** named snapshots in the browser, plus the recipe for sharing.
+Every letter on screen is drawn live from the skeleton's real outlines by `public/engine.js`, on every slider move.
+The same engine produces the exported outlines, so what you shape is exactly what you download.
 
-Every control is labelled with what it really does: **Axis** (the skeleton's design space), **Outline** (the engine
-moves points), **Spacing** (advance widths, sidebearings, kerning), **Metrics** (vertical metrics) or **Glyph work**
-(needs drawing, listed for later versions). The outline engine lives in `api/_shape.py`.
+- **Skeleton:** any open Latin family on Google Fonts (refreshed daily). Proportion: lowercase size, capital height,
+  ascender reach, descender depth, number height and letter width. Strokes stay rigid while counters stretch, so
+  letters keep their construction.
+- **Body (per style):** design axes (dragged live via the font's own variation data), upright and horizontal stroke
+  weight, pen angle (stress), round to square, openness (aperture), breathing room, letter and word spacing,
+  kerning strength, lean.
+- **Skin (family-wide):** stroke-end angle, corner softness (up to fully round ends), join softness, ink traps,
+  stencil cuts, capital crossbar height, lowercase bar height (e, t, f), crossbar tilt, dot shape and size,
+  alternates and figure styles.
+- **Export:** name, designer, version, line gap, features summary, OTF/TTF/WOFF2, licence, README, specimen and
+  recipe, zipped in the browser.
+- **Guidance:** every control has a plain name, the trade term, what it does to the personality, and a safe working
+  range drawn on its track ("Pushing it" appears past it). Every preview mode explains what to look for.
+- **Inspect:** click any letter for before and after outlines, guides, sidebearings and point count, live.
+  Hold for before (or the \ key) shows the style without Lab reshaping; Compare shows both.
+
+## How it's built
+- `public/engine.js`: all design geometry (proportions, width, weight and pen, squareness, aperture, crossbars,
+  terminals, corners, ink traps, dots, stencil, slant, spacing) plus live axis interpolation. Runs in the browser
+  and in Node (`require`) for tests.
+- `api/_model.py`: the font factory. `model` (outlines + variation deltas + kerning), `instance` (overlap-free
+  outlines at one axis setting), `build_style` (writes the engine's outlines into a real font, merges overlaps,
+  cuts stencils, scales kerning, names it, makes TTF/OTF/WOFF2), `extras` (licence, README, specimen, recipe).
+- `api/_typelab.py`: catalogue, licences, instancing, subsetting, naming, format conversion.
+- `api/index.py`: the single Vercel entrypoint; routes `/api/<name>` and serves `public/`.
 
 ## Brand fonts
 The interface follows the MakeReign design system: Meso for display headings, Lay Grotesk for headers and body,
@@ -40,9 +52,11 @@ them when they are installed on the viewer's computer, and fall back to Geist (O
 MakeReign has web licences, add the licensed .woff2 files to `public/fonts/brand/` and point the `@font-face`
 rules in `public/style.css` at them.
 
-## Limits in v0.2
-- Outline controls need TrueType-outline skeletons (nearly all Google Fonts). CFF skeletons get axes and spacing only.
-- Weight and stroke controls add weight; to go lighter, use the skeleton's Weight axis.
-- Corner rounding works on straight corners; curves are left as drawn.
-- Exports keep Latin and Latin Extended characters to stay within Vercel's 4.5 MB response limit.
-- Glyph work (aperture, terminals, serifs, true italics, signature letters) needs drawing: planned for v0.3.
+## Limits in v0.3
+- Needs TrueType-outline skeletons (nearly all Google Fonts); CFF skeletons are refused with a clear message.
+- Stroke weight controls add weight; to go lighter, use the skeleton's Weight axis.
+- Openness and stroke-end angle need stroke ends cut at an angle; skeletons with rounded ends show a note.
+- While an axis is being dragged, ink traps and join softness can briefly miss joins where the skeleton's
+  contours overlap; they return as soon as you let go (the overlap-free outlines swap in).
+- Exports keep Latin and Latin Extended characters. Each style is built in its own request (up to 60s).
+- Glyph work (serifs, true italics, signature letters) needs drawing: planned for a later version.

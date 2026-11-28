@@ -1,20 +1,23 @@
 # MRAD Type Lab, a MakeReign project
 
 A self-serve web tool for MakeReign's Art Direction chapter to design custom typefaces from open-source fonts.
-Flow: **Skeleton** (pick any OFL/Apache family, set proportions) → **Body** (axes, weight and contrast, construction,
-spacing, posture, per style) → **Skin** (corners, ink traps, alternates, figures) → **Export** (metadata, metrics,
-features, zip of OTF, TTF, WOFF2, licence, specimen, recipe).
-v0.2 beta for stress-testing with the AD chapter and the creative tech director. Drawing comes later (v0.3).
+Flow: **Skeleton** (pick any OFL/Apache family, set proportion) → **Body** (axes, weight and pen, construction,
+spacing, posture, per style) → **Skin** (terminals, corners, joins, ink traps, stencil, crossbars, dots, alternates)
+→ **Export** (metadata, metrics, features, zip of OTF, TTF, WOFF2, licence, specimen, recipe).
+v0.3 beta for stress-testing with the AD chapter and the creative tech director. Drawing comes later.
 
 ## How it's built
-- `public/`: static front end (vanilla HTML/CSS/JS, MakeReign brand tokens; Geist stands in for the licensed Meso and Lay Grotesk).
-- `api/*.py`: Vercel Python functions. `api/_typelab.py` is the font engine (fontTools): catalogue, base font fetch,
-  instancing, tracking, alternates, renaming, TTF→OTF, WOFF2, zip, glyph inspection. `api/_shape.py` is the outline
-  engine: proportions, width, weight/contrast, tension, corners, ink traps, slant, sidebearings, kerning, metrics.
-- `api/index.py` is the single Vercel entrypoint; it routes `/api/<name>` to the handler modules and serves `public/`.
-- Recipe v2: `fam` (family-wide proportions, width, lineGap), `styles[]` (axes, track, word, vx, vy, tension, slant, sb, kern),
-  `skin` (corner, trapDepth, trapSize, features), `meta` (designer, version). All outline amounts are per 1000 em.
-- Fonts and licences come from Google Fonts' own manifest (`fonts.google.com/download/list`), so the catalogue updates itself.
+- One design engine: `public/engine.js` does all outline geometry, live in the browser and for export. Never add a
+  second geometry path in Python: the preview must stay identical to the export.
+- `api/_model.py` is the font factory around it (model, instance, build_style, extras); `api/_typelab.py` handles
+  catalogue, licences, instancing, subsetting, naming and formats; `api/_shape.py` only measures skeletons and
+  edits font-wide tables (kerning strength, line gap, vertical metrics).
+- `api/index.py` is the single Vercel entrypoint (routes catalogue, info, font, model, instance, buildstyle, extras).
+- Recipe v3: `fam` (xh, cap, asc, desc, fig, width, lineGap), `styles[]` (axes, track, word, vx, vy, stress, square,
+  aperture, slant, sb, kern), `skin` (corner, inner, trapDepth, trapSize, termAngle, stencil, barCap, barLow,
+  barTilt, dotShape, dotSize, features), `meta` (designer, version). Amounts are per 1000 em.
+- Test the engine in Node: `const E = require("./public/engine.js")`, load `/api/instance` JSON with `E.fromJSON`,
+  then `E.apply(font, {fam, style, skin})`.
 - `scripts/dev_server.py`: run locally. `TYPELAB_LOCAL_DIR` points at a folder of fonts for offline work.
 
 ## Rules

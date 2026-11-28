@@ -22,7 +22,18 @@ class Base(BaseHTTPRequestHandler):
 
     def body(self):
         n = int(self.headers.get("Content-Length") or 0)
-        return json.loads(self.rfile.read(n) or b"{}")
+        raw = self.rfile.read(n) or b"{}"
+        if (self.headers.get("Content-Encoding") or "").lower() == "gzip" or raw[:2] == b"\x1f\x8b":
+            import gzip
+            raw = gzip.decompress(raw)  # the browser compresses big outline uploads
+        return json.loads(raw)
+
+    def send_gz(self, obj, cache=None):
+        import _model
+        extra = {"Content-Encoding": "gzip"}
+        if cache:
+            extra["Cache-Control"] = cache
+        self.send(200, _model.gz(obj), "application/json", extra)
 
     def guard(self, fn):
         try:

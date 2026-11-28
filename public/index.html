@@ -15,10 +15,10 @@
   <div class="intro-in">
     <div class="intro-top">
       <span class="brand">MakeReign<sup>®</sup></span>
-      <span class="mono">MRAD Type Lab · v0.2 beta</span>
+      <span class="mono">MRAD Type Lab · v0.3 beta</span>
     </div>
     <h1 class="display">Build a typeface<br>from the bones up</h1>
-    <p class="lead">Every typeface starts as a skeleton. Pick an open-source font, shape its form, give it character, and download a font family that's yours to use.</p>
+    <p class="lead">Every typeface starts as a skeleton. Pick an open-source font, reshape its proportions, body and details until it's yours, and download a font family that's ready to use.</p>
 
     <div class="rule-head"><span class="mono">How a typeface is made</span><span class="mono quiet">4 to 12+ weeks in a studio</span></div>
     <ol class="process">
@@ -34,7 +34,7 @@
     <div class="rule-head"><span class="mono">What each control really does</span></div>
     <ul class="legend">
       <li><span class="tag t-axis">Axis</span><span>Moves through the skeleton's own design space. The cleanest result, drawn by the original designer.</span></li>
-      <li><span class="tag t-outline">Outline</span><span>The Lab moves the actual points of every letter. Real changes that ship in your fonts.</span></li>
+      <li><span class="tag t-outline">Outline</span><span>The Lab moves the actual points of every letter, live as you drag. What you see is exactly what you export.</span></li>
       <li><span class="tag t-spacing">Spacing</span><span>Changes advance widths, sidebearings and kerning tables.</span></li>
       <li><span class="tag t-metrics">Metrics</span><span>Changes the vertical metrics apps use for line spacing.</span></li>
       <li><span class="tag t-glyph">Glyph work</span><span>Needs letters to be drawn. Listed so you know it matters; drawing arrives in a later version.</span></li>
@@ -42,9 +42,9 @@
 
     <div class="rule-head"><span class="mono">How Type Lab works</span></div>
     <ol class="layers">
-      <li><span class="mono">01</span><b>Skeleton</b><span>Pick the bones from any open font, then set the proportions: x-height, caps, ascenders, descenders, width.</span></li>
-      <li><span class="mono">02</span><b>Body</b><span>Weight, stroke contrast, construction, spacing and posture, per style.</span></li>
-      <li><span class="mono">03</span><b>Skin</b><span>Corners, ink traps, alternates and symbols: the details people remember.</span></li>
+      <li><span class="mono">01</span><b>Skeleton</b><span>Pick the bones from any open font, then set the proportions: lowercase size, capitals, reach, depth and width.</span></li>
+      <li><span class="mono">02</span><b>Body</b><span>Stroke weight and contrast, pen angle, round or square construction, openness, spacing and lean, per style.</span></li>
+      <li><span class="mono">03</span><b>Skin</b><span>Stroke ends, corners, joins, ink traps, stencil cuts, crossbars, dots and alternates: the details people remember.</span></li>
       <li><span class="mono">04</span><b>Export</b><span>Metrics, metadata, OpenType features, formats and a specimen.</span></li>
     </ol>
     <div class="intro-foot">
@@ -58,7 +58,7 @@
   <div class="top-l">
     <span class="brand">MakeReign<sup>®</sup></span>
     <span class="title">MRAD Type Lab</span>
-    <span class="pill">v0.2 beta</span>
+    <span class="pill">v0.3 beta</span>
   </div>
   <nav class="steps" id="steps"></nav>
   <div class="top-r">
@@ -74,10 +74,11 @@
     <div class="toolbar">
       <div class="seg" id="views"></div>
       <input id="sample" class="input" type="text" value="" placeholder="Type to preview" aria-label="Sample text">
-      <button class="btn ghost sm" id="holdBtn" title="Hold to see the untouched skeleton (or hold the \ key)">Hold for original</button>
+      <button class="btn ghost sm" id="holdBtn" title="Hold to see this style before any Lab reshaping (or hold the \ key)">Hold for before</button>
       <label class="tog"><input type="checkbox" id="cmp"> Compare</label>
       <label class="tog"><input type="checkbox" id="dark"> Dark</label>
     </div>
+    <div class="viewinfo" id="viewinfo"></div>
     <div class="stage-body">
       <div class="canvas" id="canvas"></div>
       <aside class="inspector" id="inspector" hidden></aside>
@@ -99,6 +100,7 @@
   <div id="setupList" class="setups"></div>
 </dialog>
 <div class="toast" id="toast"></div>
+<script src="engine.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

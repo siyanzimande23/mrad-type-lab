@@ -5,7 +5,7 @@ sys.path.insert(0, HERE)
 from _http import Base  # noqa: E402
 
 PUBLIC = os.path.join(os.path.dirname(HERE), "public")
-ROUTES = {"catalogue", "info", "font", "preview", "build", "glyph"}
+ROUTES = {"catalogue", "info", "font", "model", "instance", "buildstyle", "extras"}
 
 
 class handler(Base):
