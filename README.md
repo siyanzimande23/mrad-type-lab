@@ -1,6 +1,6 @@
 # MRAD Type Lab
 
-Design a typeface from the bones up: pick an open-source skeleton, shape its body, add skin, download a font family.
+A typeface workshop: choose an open-source foundation, draw up the blueprint, construct the letterforms, refine the character, export a font family.
 v0.3 beta, built for MakeReign's Art Direction chapter.
 
 ## Run it locally
@@ -16,19 +16,20 @@ Open http://localhost:3000. It fetches fonts from Google Fonts, so you need to b
 3. Deploy. Add the link to the MR.Labs Journey dashboard.
 
 ## What it does
-Every letter on screen is drawn live from the skeleton's real outlines by `public/engine.js`, on every slider move.
+Every letter on screen is drawn live from the foundation's real outlines by `public/engine.js`, on every slider move.
 The same engine produces the exported outlines, so what you shape is exactly what you download.
 
-- **Skeleton:** any open Latin family on Google Fonts (refreshed daily). Proportion: lowercase size, capital height,
+- **00 Foundation:** browse, compare and select any open Latin family on Google Fonts (refreshed daily).
+- **01 Blueprint:** proportion: lowercase size, capital height,
   ascender reach, descender depth, number height and letter width. Strokes stay rigid while counters stretch, so
   letters keep their construction.
-- **Body (per style):** design axes (dragged live via the font's own variation data), upright and horizontal stroke
+- **02 Construction (per style):** design axes (dragged live via the font's own variation data), upright and horizontal stroke
   weight, pen angle (stress), round to square, openness (aperture), breathing room, letter and word spacing,
   kerning strength, lean.
-- **Skin (family-wide):** stroke-end angle, corner softness (up to fully round ends), join softness, ink traps,
+- **03 Character (family-wide):** stroke-end angle, corner softness (up to fully round ends), join softness, ink traps,
   stencil cuts, capital crossbar height, lowercase bar height (e, t, f), crossbar tilt, dot shape and size,
   alternates and figure styles.
-- **Export:** name, designer, version, line gap, features summary, OTF/TTF/WOFF2, licence, README, specimen and
+- **04 Export:** name, designer, version, line gap, features summary, OTF/TTF/WOFF2, licence, README, specimen and
   recipe, zipped in the browser.
 - **Guidance:** every control has a plain name, the trade term, what it does to the personality, and a safe working
   range drawn on its track ("Pushing it" appears past it). Every preview mode explains what to look for.
@@ -53,10 +54,10 @@ MakeReign has web licences, add the licensed .woff2 files to `public/fonts/brand
 rules in `public/style.css` at them.
 
 ## Limits in v0.3
-- Needs TrueType-outline skeletons (nearly all Google Fonts); CFF skeletons are refused with a clear message.
-- Stroke weight controls add weight; to go lighter, use the skeleton's Weight axis.
-- Openness and stroke-end angle need stroke ends cut at an angle; skeletons with rounded ends show a note.
-- While an axis is being dragged, ink traps and join softness can briefly miss joins where the skeleton's
+- Needs TrueType-outline foundations (nearly all Google Fonts); CFF foundations are refused with a clear message.
+- Stroke weight controls add weight; to go lighter, use the foundation's Weight axis.
+- Openness and stroke-end angle need stroke ends cut at an angle; foundations with rounded ends show a note.
+- While an axis is being dragged, ink traps and join softness can briefly miss joins where the foundation's
   contours overlap; they return as soon as you let go (the overlap-free outlines swap in).
 - Exports keep Latin and Latin Extended characters. Each style is built in its own request (up to 60s).
 - Glyph work (serifs, true italics, signature letters) needs drawing: planned for a later version.

@@ -18,7 +18,7 @@
       <span class="mono">MRAD Type Lab · v0.3 beta</span>
     </div>
     <h1 class="display">Build a typeface<br>from the bones up</h1>
-    <p class="lead">Every typeface starts as a skeleton. Pick an open-source font, reshape its proportions, body and details until it's yours, and download a font family that's ready to use.</p>
+    <p class="lead">A workshop for building typefaces. Start from an open-source foundation, draw up the blueprint, construct the letterforms and refine their character, then export a font family that's ready to use.</p>
 
     <div class="rule-head"><span class="mono">How a typeface is made</span><span class="mono quiet">4 to 12+ weeks in a studio</span></div>
     <ol class="process">
@@ -33,7 +33,7 @@
 
     <div class="rule-head"><span class="mono">What each control really does</span></div>
     <ul class="legend">
-      <li><span class="tag t-axis">Axis</span><span>Moves through the skeleton's own design space. The cleanest result, drawn by the original designer.</span></li>
+      <li><span class="tag t-axis">Axis</span><span>Moves through the foundation's own design space. The cleanest result, drawn by the original designer.</span></li>
       <li><span class="tag t-outline">Outline</span><span>The Lab moves the actual points of every letter, live as you drag. What you see is exactly what you export.</span></li>
       <li><span class="tag t-spacing">Spacing</span><span>Changes advance widths, sidebearings and kerning tables.</span></li>
       <li><span class="tag t-metrics">Metrics</span><span>Changes the vertical metrics apps use for line spacing.</span></li>
@@ -42,13 +42,14 @@
 
     <div class="rule-head"><span class="mono">How Type Lab works</span></div>
     <ol class="layers">
-      <li><span class="mono">01</span><b>Skeleton</b><span>Pick the bones from any open font, then set the proportions: lowercase size, capitals, reach, depth and width.</span></li>
-      <li><span class="mono">02</span><b>Body</b><span>Stroke weight and contrast, pen angle, round or square construction, openness, spacing and lean, per style.</span></li>
-      <li><span class="mono">03</span><b>Skin</b><span>Stroke ends, corners, joins, ink traps, stencil cuts, crossbars, dots and alternates: the details people remember.</span></li>
-      <li><span class="mono">04</span><b>Export</b><span>Metrics, metadata, OpenType features, formats and a specimen.</span></li>
+      <li><span class="mono">00</span><b>Foundation</b><span>Browse, compare and select an open-source font or variable font to build on.</span></li>
+      <li><span class="mono">01</span><b>Blueprint</b><span>Set the specifications: lowercase size, capital height, reach, depth and width.</span></li>
+      <li><span class="mono">02</span><b>Construction</b><span>Build the letterforms: weight and stroke, geometry, spacing and posture, per style.</span></li>
+      <li><span class="mono">03</span><b>Character</b><span>Refine the personality: terminals, joins, ink traps, stencils, crossbars, dots, alternates and numerals.</span></li>
+      <li><span class="mono">04</span><b>Export</b><span>Package, validate and export: desktop and web fonts, specimen, licence and recipe.</span></li>
     </ol>
     <div class="intro-foot">
-      <button class="btn primary" id="startBtn">Start with a skeleton</button>
+      <button class="btn primary" id="startBtn">Choose a foundation</button>
       <p class="fine">Built only on open-source fonts (SIL OFL or Apache). What you make stays under that licence: free for client work, not for resale.</p>
     </div>
   </div>
@@ -83,7 +84,7 @@
       <div class="canvas" id="canvas"></div>
       <aside class="inspector" id="inspector" hidden></aside>
     </div>
-    <div class="status mono" id="status">Pick a skeleton to begin</div>
+    <div class="status mono" id="status">Choose a foundation to begin</div>
   </section>
 </main>
 
@@ -95,7 +96,7 @@
 </dialog>
 <dialog id="setupsDlg">
   <div class="dlg-h"><span class="mono">Saved setups</span><button class="x" id="setupsX" aria-label="Close">×</button></div>
-  <p class="fine">Snapshots of everything: skeleton, proportions, styles, skin and export settings. Saved in this browser.</p>
+  <p class="fine">Snapshots of everything: foundation, blueprint, construction, character and export settings. Saved in this browser.</p>
   <div class="row" style="margin-top:12px"><input class="input" id="setupName" placeholder="Name this setup, e.g. Pitch v1" style="flex:1" maxlength="40"><button class="btn sm" id="saveSetup">Save current</button></div>
   <div id="setupList" class="setups"></div>
 </dialog>

@@ -44,7 +44,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rule-head{display:flex;justify-content:space-between;border-top:1px solid var(--line-strong);padding-top:10px;margin-bottom:18px}
 .process,.layers{list-style:none;padding:0;margin:0 0 18px;display:grid;gap:12px}
 .process{grid-template-columns:repeat(6,1fr)}
-.layers{grid-template-columns:repeat(4,1fr);margin-bottom:40px}
+.layers{grid-template-columns:repeat(5,1fr);margin-bottom:40px}
 .process li,.layers li{background:var(--light);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:6px;min-height:118px}
 .process li b,.layers li b{font-weight:600;font-size:15px}
 .process li span,.layers li span:last-child{color:var(--quiet);font-size:13px}
@@ -271,3 +271,5 @@ input[type=range].banded:disabled{opacity:.4}
 .metrics-row{flex-wrap:wrap;row-gap:4px}
 .metrics-row span{white-space:nowrap}
 .picked .change{align-self:flex-start;margin-top:2px}
+.sel-lbl{margin:4px 0 8px}
+.next-top{margin:0 0 8px}

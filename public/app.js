@@ -1,5 +1,5 @@
-/* MRAD Type Lab v0.3: Skeleton → Body → Skin → Export
-   Every letter on screen is drawn by engine.js from the skeleton's real outlines, on every slider move.
+/* MRAD Type Lab v0.3: Foundation → Blueprint → Construction → Character → Export
+   Every letter on screen is drawn by engine.js from the foundation's real outlines, on every slider move.
    The same engine produces the exported fonts, so what you shape is exactly what you download. */
 const $ = (s, el = document) => el.querySelector(s);
 const SVGNS = "http://www.w3.org/2000/svg";
@@ -17,12 +17,13 @@ const h = (tag, attrs = {}, ...kids) => {
 const sv = (tag, attrs = {}) => { const el = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
 const E = window.TLEngine;
 
-const STEPS = [["skeleton", "Skeleton"], ["body", "Body"], ["skin", "Skin"], ["export", "Export"]];
+const STEPS = [["foundation", "Foundation"], ["blueprint", "Blueprint"], ["construction", "Construction"], ["character", "Character"], ["export", "Export"]];
 const STAGE = {
-  skeleton: ["01 Skeleton", "Bones and proportion", "Choose the open font your design grows from, then set its proportions: how big the lowercase is, how tall the capitals stand, how far strokes reach up and down, how wide letters sit. This is the voice of the typeface."],
-  body: ["02 Body", "Weight, stroke and construction", "Give the bones a body: how heavy the strokes are and how they swell, whether curves are round or squared, how open the letters are, how they breathe and lean. Each style in the family gets its own body."],
-  skin: ["03 Skin", "Character and detail", "The details people remember: how strokes end, how corners and joins feel, where crossbars sit, what the dots look like. These apply to the whole family, so every style shares one personality."],
-  export: ["04 Export", "Name it and take it", "Production: name, credits, line spacing and formats. You get desktop and web fonts, a specimen, the licence and a recipe to reopen your work."],
+  foundation: ["00 Foundation", "Choose your foundation", "Browse, compare and select the open-source typeface your design is built on. Variable fonts make the strongest starting points: they bring their own design axes as well as everything the Lab does to outlines."],
+  blueprint: ["01 Blueprint", "Set the specifications", "Establish the typeface's proportions and dimensions: how big the lowercase is, how tall the capitals stand, how far strokes reach up and down, how wide letters sit. This is the voice of the typeface."],
+  construction: ["02 Construction", "Build the letterforms", "Develop the structure of every letter: weight and stroke, geometry, spacing and posture. Each style in the family is constructed on its own, from the same blueprint."],
+  character: ["03 Character", "Refine the personality", "The details people remember: terminals and joins, crossbars, dots, alternates and numerals. Character applies to the whole family, so every style shares one personality."],
+  export: ["04 Export", "Package and export", "Name, credit and validate the finished typeface. You get desktop and web fonts, a specimen, the licence and a recipe to reopen your work."],
 };
 const CATS = ["All", "Sans", "Serif", "Display", "Handwriting", "Mono"];
 const VIEWS = [
@@ -35,7 +36,7 @@ const VIEWS = [
   ["waterfall", "Waterfall", "See it at every size, from microcopy to billboard. Details that sing big can clog small."],
 ];
 const TAGS = {
-  axis: ["Axis", "Moves through the skeleton's own design space, drawn by the original designer."],
+  axis: ["Axis", "Moves through the foundation's own design space, drawn by its original designer."],
   outline: ["Outline", "The Lab moves the real points of every letter. Ships in your fonts."],
   spacing: ["Spacing", "Changes the space around and between letters."],
   metrics: ["Metrics", "Changes the line spacing apps use."],
@@ -83,24 +84,24 @@ const C = {
   barLow: { scope: "skin", label: "Lowercase bar height", term: "e t f", min: -100, max: 100, step: 2, def: 0, unit: "u", tag: "outline", why: "Moves the bar of e and the crossbars of t and f. A high e-bar gives a big, open eye; a low one feels old-style." },
   barTilt: { scope: "skin", label: "Crossbar tilt", term: "bar angle", min: -14, max: 14, step: 0.5, def: 0, unit: "°", tag: "outline", why: "Angles the crossbars. A tilted e-bar is a Venetian, old-world signal; tilted capitals feel hand-made." },
   dotSize: { scope: "skin", label: "Dot size", term: "tittles and points", min: 50, max: 180, step: 1, def: 100, unit: "%", tag: "outline", why: "Size of the dots on i, j and punctuation. Big dots feel playful; small ones precise." },
-  lineGap: { scope: "fam", label: "Line gap", term: "line gap", min: 0, max: 500, step: 5, def: null, unit: "u", tag: "metrics", why: "Extra space apps add between lines by default. Leave on Original to keep the skeleton's." },
+  lineGap: { scope: "fam", label: "Line gap", term: "line gap", min: 0, max: 500, step: 5, def: null, unit: "u", tag: "metrics", why: "Extra space apps add between lines by default. Leave on Original to keep the foundation's." },
 };
 const DOTS = [["drawn", "As drawn"], ["round", "Round"], ["square", "Square"], ["diamond", "Diamond"], ["tall", "Tall"]];
 const LOCKED = {
-  construction: [["Storey of a and g", "Single or double storey. Use the skeleton's alternates in Skin where they exist."]],
-  posture: [["True italic", "Cursive letterforms, drawn with a pen logic. Use an italic skeleton or an ital axis today."]],
+  construction: [["Storey of a and g", "Single or double storey. Use the foundation's alternates in Character where they exist."]],
+  posture: [["True italic", "Cursive letterforms, drawn with a pen logic. Use an italic foundation or an ital axis today."]],
   terminals: [["Serifs and spurs", "Bracketed, slab or wedge serifs."], ["Flared terminals", "Stroke ends that swell outward."]],
   glyphs: [["Signature letters", "Your own drawn R, G, &, ß and the like."]],
 };
 const SECTIONS = {
   prop: ["Proportion", "Sets the voice. A big lowercase feels open, modern and easy to read small; a small one feels classical. Wide letters feel calm and stable; narrow ones feel urgent and editorial."],
-  axes: ["Design axes", "The skeleton's own variations, drawn by its designer. Start here for weight and width: they give the cleanest results."],
+  axes: ["Design axes", "The foundation's own variations, drawn by its designer. Start here for weight and width: they give the cleanest results."],
   weight: ["Weight & stroke", "Weight is volume; contrast is tone. Even strokes feel engineered and neutral. Strong thick-thin contrast feels editorial, even fashion. An angled pen adds human rhythm."],
-  construction: ["Construction", "The logic of the shapes. Circular bowls feel friendly; squared bowls feel technical and architectural. Open letters read clearly; closed ones feel compact and solid."],
+  construction: ["Geometry", "The logic of the shapes. Circular bowls feel friendly; squared bowls feel technical and architectural. Open letters read clearly; closed ones feel compact and solid."],
   spacing: ["Spacing & rhythm", "Spacing is half of type. Tight spacing feels punchy and confident at big sizes; generous spacing reads easily small. Check the spacing fence in Consistency."],
   posture: ["Posture", "How the letters stand. Upright feels stable; a forward lean feels fast and expressive."],
   terminals: ["Terminals & detailing", "Details are what people remember. Angled stroke ends feel lively; flat ones calm. Soft corners feel friendly; sharp ones precise. Ink traps and stencils add an engineered edge."],
-  character: ["Character & glyph features", "Personality lives in a few letters. Where crossbars sit, how they tilt and what the dots look like can make a familiar skeleton unrecognisable."],
+  character: ["Glyph features", "Personality lives in a few letters. Where crossbars sit, how they tilt and what the dots look like can make a familiar foundation unrecognisable."],
 };
 const PRESETS = {
   Display: { opsz: "max", wght: 0.85, track: -0.03, word: -0.02 },
@@ -119,7 +120,7 @@ const DEV_NO_GOOGLE = location.hostname === "localhost" || location.hostname ===
 
 const newStyle = (name = "Regular") => ({ name, axes: {}, track: 0, word: 0, vx: 0, vy: 0, stress: 0, square: 0, aperture: 0, slant: 0, sb: 100, kern: 100 });
 const blank = () => ({
-  v: 3, step: "skeleton", base: null,
+  v: 3, step: "foundation", base: null,
   fam: { xh: 0, cap: 0, asc: 0, desc: 0, fig: 0, width: 0, lineGap: null },
   styles: [], active: 0,
   skin: { corner: 0, inner: 0, trapDepth: 0, trapSize: 24, termAngle: 0, stencil: 0, barCap: 0, barLow: 0, barTilt: 0, dotShape: "drawn", dotSize: 100, features: [] },
@@ -132,6 +133,7 @@ function migrate(s) {
   const out = { ...b, ...s, v: 3, fam: { ...b.fam, ...(s.fam || {}) }, skin: { ...b.skin, ...(s.skin || {}) }, exp: { ...b.exp, ...(s.exp || {}) }, ui: { ...b.ui, ...(s.ui || {}), open: { ...b.ui.open, ...((s.ui || {}).open || {}) } } };
   out.styles = (s.styles || []).map(x => { const n = { ...newStyle(x.name), ...x }; if (x.tension && !x.square) n.square = Math.round(x.tension * 200); delete n.tension; return n; });
   if (out.ui.view === "letters") out.ui.view = "alphabet";
+  out.step = { skeleton: s.base ? "blueprint" : "foundation", body: "construction", skin: "character" }[out.step] || out.step;
   return out;
 }
 let S = load();
@@ -169,7 +171,7 @@ const featKey = () => [...S.skin.features].sort().join(",");
 async function loadModel() {
   const key = `${S.base.family}|${featKey()}`;
   if (MODEL && MODEL_KEY === key) return;
-  setStatus("Loading the skeleton's outlines…");
+  setStatus("Loading the foundation's outlines…");
   const j = await (await api(`/api/model?family=${encodeURIComponent(S.base.family)}&features=${encodeURIComponent(featKey())}`)).json();
   MODEL = E.fromJSON(j); MODEL_KEY = key; SETTLED.clear();
 }
@@ -182,12 +184,12 @@ async function selectBase(fam) {
   try {
     INFO = await (await api(`/api/info?family=${encodeURIComponent(fam.family)}`)).json();
     if (!INFO.licence) throw new Error("This family's licence isn't OFL or Apache, so it can't be modified here.");
-    if (INFO.outline !== "TrueType") throw new Error("This skeleton uses CFF outlines, which the Lab can't reshape yet. Pick another: most Google Fonts are TrueType.");
+    if (INFO.outline !== "TrueType") throw new Error("This foundation uses CFF outlines, which the Lab can't reshape yet. Pick another: most Google Fonts are TrueType.");
     S.base.file = INFO.file;
     await loadModel();
     if (!S.styles.length || S.styles.some(s => Object.keys(s.axes).some(k => !INFO.axes.find(a => a.tag === k)))) { S.styles = [makeStyle("Regular")]; S.active = 0; }
     if (!S.exp.familyName) S.exp.familyName = "MRAD Untitled";
-    S.ui.open.prop = true; S.ui.open.pick = false;
+    S.ui.open.prop = true;
     save(); render(); settle();
   } catch (e) { setStatus(e.message, true); toast(e.message); }
 }
@@ -251,7 +253,7 @@ function safeRange(k) {
   const M = E.measure(FRAME.base), u = FRAME.base.k, f = S.fam;
   const xh2 = M.xh + (f.xh || 0) * u, cap2 = M.cap + (f.cap || 0) * u;
   const d = C[k]?.def ?? 0;
-  // the skeleton's own drawing is always inside the safe range
+  // the foundation's own drawing is always inside the safe range
   const r = (lo, hi, why) => ({ lo: Math.round(Math.min(lo, d)), hi: Math.round(Math.max(hi, d)), why });
   switch (k) {
     case "xh": return r((0.6 * cap2 - M.xh) / u, (0.8 * cap2 - M.xh) / u, "Lowercase this far from the capitals stops reading as one family.");
@@ -285,21 +287,21 @@ function render() { renderSteps(); renderPanel(); renderViews(); schedule(); set
 function changed() { save(); schedule(); }
 function renderSteps() {
   const nav = $("#steps"); nav.innerHTML = "";
-  STEPS.forEach(([id, label], i) => nav.append(h("button", { "aria-current": S.step === id ? "step" : false, disabled: i > 0 && !MODEL, onclick: () => go(id) }, h("span", { class: "mono" }, `0${i + 1}`), label)));
+  STEPS.forEach(([id, label], i) => nav.append(h("button", { "aria-current": S.step === id ? "step" : false, disabled: i > 0 && !MODEL, onclick: () => go(id) }, h("span", { class: "mono" }, `0${i}`), label)));
 }
 function renderPanel() {
   const p = $("#panel"), top = p.scrollTop; p.innerHTML = "";
-  if (S.step !== "skeleton" && !MODEL) { p.append(h("p", { class: "hint" }, S.base ? `Loading ${S.base.family}…` : "Pick a skeleton first.")); return; }
+  if (S.step !== "foundation" && !MODEL) { p.append(h("p", { class: "hint" }, S.base ? `Loading ${S.base.family}…` : "Choose a foundation first.")); return; }
   const [n, t, intro] = STAGE[S.step];
   p.append(h("span", { class: "mono quiet" }, n), h("h2", {}, t), h("p", { class: "hint" }, intro));
-  ({ skeleton: panelSkeleton, body: panelBody, skin: panelSkin, export: panelExport })[S.step](p);
+  ({ foundation: panelFoundation, blueprint: panelBlueprint, construction: panelBody, character: panelSkin, export: panelExport })[S.step](p);
   p.scrollTop = top;
 }
 function go(step) { S.step = step; save(); render(); $("#panel").scrollTop = 0; }
 const tag = t => h("span", { class: `tag t-${t}`, title: TAGS[t][1] }, TAGS[t][0]);
 
 function section(id, { tags = [], keys = [], onReset, extraChanged = 0 } = {}, ...body) {
-  const [title, personality] = SECTIONS[id] || [id, ""];
+  let [title, personality] = SECTIONS[id] || [id, ""];
   const open = !!S.ui.open[id];
   const nChanged = keys.filter(k => !isDef(k)).length + extraChanged;
   const resetBtn = (keys.length || onReset) ? h("button", {
@@ -379,25 +381,34 @@ function reportLine(key, none) {
   return n === 0 ? h("p", { class: "fine warnline" }, none) : null;
 }
 
-/* ---------- 01 Skeleton ---------- */
-function panelSkeleton(p) {
-  if (MODEL && INFO) {
-    const M = E.measure(baseFont()), u = MODEL.k;
-    p.append(h("div", { class: "picked" },
-      h("div", { class: "row", style: "justify-content:space-between" }, h("b", {}, INFO.family), h("span", { class: "pill" }, INFO.licence)),
-      h("div", { class: "fine" }, `${INFO.axes.length ? INFO.axes.length + " axes · " : "Static · "}${INFO.glyphs} glyphs · ${INFO.upm} units per em`),
-      h("div", { class: "metrics-row mono" }, [["x-height", M.xh], ["Caps", M.cap], ["Asc", M.asc], ["Desc", Math.abs(M.desc)], ["Stem", M.stem]].map(([l, v]) => h("span", {}, h("i", {}, l), Math.round(v / u)))),
-      h("div", { class: "fine" }, "Measured per 1000 units, so skeletons compare fairly."),
-      h("div", { class: "caps" }, capList())));
-    p.append(section("prop", { tags: ["outline"], keys: ["xh", "cap", "asc", "desc", "fig", "width"] },
-      h("p", { class: "fine sec-note" }, "Strokes keep their thickness while the spaces between them stretch, so letters keep their construction. The darker part of each track is the safe working range."),
-      ...["xh", "cap", "asc", "desc", "fig", "width"].map(control)));
-  }
-  if (!MODEL) S.ui.open.pick = true;
-  p.append(section("pick", {}, ...(S.ui.open.pick ? pickerBody() : [])));
-  if (MODEL) p.append(h("button", { class: "btn sm next", onclick: () => go("body") }, "Next: Body"));
+/* ---------- 00 Foundation ---------- */
+function pickedCard(withChange) {
+  const M = E.measure(baseFont()), u = MODEL.k;
+  return h("div", { class: "picked" },
+    h("div", { class: "row", style: "justify-content:space-between" }, h("b", {}, INFO.family), h("span", { class: "pill" }, INFO.licence)),
+    h("div", { class: "fine" }, `${INFO.axes.length ? INFO.axes.length + " axes · " : "Static · "}${INFO.glyphs} glyphs · ${INFO.upm} units per em`),
+    h("div", { class: "metrics-row mono" }, [["x-height", M.xh], ["Caps", M.cap], ["Asc", M.asc], ["Desc", Math.abs(M.desc)], ["Stem", M.stem]].map(([l, v]) => h("span", {}, h("i", {}, l), Math.round(v / u)))),
+    h("div", { class: "fine" }, "Measured per 1000 units, so foundations compare fairly."),
+    h("div", { class: "caps" }, capList()),
+    withChange ? h("button", { class: "btn ghost sm change", onclick: () => go("foundation") }, "Change foundation") : null);
 }
-SECTIONS.pick = ["Choose a skeleton", "Every open font on Google Fonts. Variable fonts give you design axes as well as everything the Lab does to outlines."];
+function panelFoundation(p) {
+  if (MODEL && INFO) {
+    p.append(h("div", { class: "mono quiet sel-lbl" }, "Your foundation"), pickedCard(false),
+      h("button", { class: "btn sm next-top", onclick: () => go("blueprint") }, "Next: Blueprint"),
+      h("p", { class: "fine" }, "Switch at any time: your blueprint, construction and character settings carry over to the new foundation."));
+  }
+  p.append(h("div", { class: "mono quiet sel-lbl" }, MODEL ? "All foundations" : "Browse foundations"), ...pickerBody());
+}
+
+/* ---------- 01 Blueprint ---------- */
+function panelBlueprint(p) {
+  p.append(pickedCard(true));
+  p.append(section("prop", { tags: ["outline"], keys: ["xh", "cap", "asc", "desc", "fig", "width"] },
+    h("p", { class: "fine sec-note" }, "Strokes keep their thickness while the spaces between them stretch, so letters keep their construction. The darker part of each track is the safe working range."),
+    ...["xh", "cap", "asc", "desc", "fig", "width"].map(control)));
+  p.append(h("button", { class: "btn sm next", onclick: () => go("construction") }, "Next: Construction"));
+}
 function capList() {
   const has = t => INFO.axes.some(a => a.tag === t);
   const items = [["Weight axis", has("wght")], ["Width axis", has("wdth")], ["Optical size", has("opsz")], ["Alternates", INFO.features.some(f => /^(ss|cv)|salt/.test(f.tag))], ["Figure options", INFO.features.some(f => /tnum|onum|lnum|zero/.test(f.tag))]];
@@ -438,7 +449,7 @@ const io = "IntersectionObserver" in window ? new IntersectionObserver(es => es.
 function axList(ax) { const t = ax.map(a => a[0]); return t.length > 4 ? `${t.slice(0, 3).join(" ")} +${t.length - 3}` : t.join(" "); }
 function lazyName(el, fam) { el.dataset.fam = fam; io?.observe(el); }
 
-/* ---------- 02 Body ---------- */
+/* ---------- 02 Construction ---------- */
 function stylesBar() {
   const chips = h("div", { class: "chips" }, S.styles.map((s, i) => h("button", { class: "chip", "aria-pressed": i === S.active, onclick: () => { S.active = i; save(); render(); settle(); } }, s.name)));
   const add = h("select", { class: "input sel-sm" }, h("option", { value: "" }, "+ Add style"), Object.keys(PRESETS).concat("Duplicate current", "Blank").map(n => h("option", { value: n }, n)));
@@ -454,26 +465,26 @@ function stylesBar() {
   nm.onchange = () => { style().name = nm.value.trim() || "Regular"; save(); render(); };
   return h("div", { class: "styles-bar" }, h("div", { class: "mono quiet" }, "Styles in the family"), chips,
     h("div", { class: "row" }, nm, S.styles.length > 1 ? h("button", { class: "btn ghost sm", onclick: () => { S.styles.splice(S.active, 1); S.active = 0; save(); render(); settle(); } }, "Remove") : null),
-    h("p", { class: "fine" }, "Everything in Body shapes the selected style only. Make a Display, a Text and a Micro and tune each for its job."));
+    h("p", { class: "fine" }, "Everything in Construction shapes the selected style only. Make a Display, a Text and a Micro and tune each for its job."));
 }
 function panelBody(p) {
   p.append(stylesBar());
   const axChanged = INFO.axes.filter(a => (style().axes[a.tag] ?? a.default) !== a.default).length;
   p.append(section("axes", { tags: ["axis"], extraChanged: axChanged, onReset: () => { for (const a of INFO.axes) style().axes[a.tag] = a.default; settle(); } },
-    ...(INFO.axes.length ? INFO.axes.map(axisControl) : [h("p", { class: "hint" }, "This skeleton has fixed styles, so it has no axes. Everything below still works.")])));
+    ...(INFO.axes.length ? INFO.axes.map(axisControl) : [h("p", { class: "hint" }, "This foundation has fixed styles, so it has no axes. Everything below still works.")])));
   p.append(section("weight", { tags: ["outline"], keys: ["vx", "vy", "stress"] }, control("vx"), control("vy"), control("stress"),
     h("p", { class: "fine sec-note" }, "To go lighter, use the Weight axis above: these add weight by direction, so you control the contrast.")));
   p.append(section("construction", { tags: ["outline", "glyph"], keys: ["square", "aperture"] }, control("square"), control("aperture"),
-    reportLine("apertures", "This skeleton's stroke ends are curved, so Openness has nothing to grip. Try another skeleton for this."), locked(LOCKED.construction)));
+    reportLine("apertures", "This foundation's stroke ends are curved, so Openness has nothing to grip. Try another foundation for this."), locked(LOCKED.construction)));
   p.append(section("spacing", { tags: ["spacing"], keys: ["sb", "track", "word", "kern"] }, ...["sb", "track", "word", "kern"].map(control)));
   p.append(section("posture", { tags: ["outline", "glyph"], keys: ["slant"] }, control("slant"), locked(LOCKED.posture)));
-  p.append(h("button", { class: "btn sm next", onclick: () => go("skin") }, "Next: Skin"));
+  p.append(h("button", { class: "btn sm next", onclick: () => go("character") }, "Next: Character"));
 }
 
-/* ---------- 03 Skin ---------- */
+/* ---------- 03 Character ---------- */
 function panelSkin(p) {
   p.append(section("terminals", { tags: ["outline", "glyph"], keys: ["termAngle", "corner", "inner", "trapDepth", "trapSize", "stencil"] },
-    control("termAngle"), reportLine("terminals", "No angled stroke ends found in this skeleton: its curves end in rounded or flat-to-the-curve cuts."),
+    control("termAngle"), reportLine("terminals", "No angled stroke ends found in this foundation: its curves end in rounded or flat-to-the-curve cuts."),
     control("corner"), control("inner"), control("trapDepth"), control("trapSize"), control("stencil"), locked(LOCKED.terminals)));
   const alts = INFO.features.filter(f => !/tnum|onum|lnum|zero|case/.test(f.tag)), figs = INFO.features.filter(f => /tnum|onum|lnum|zero|case/.test(f.tag));
   const chipset = list => h("div", { class: "chips" }, list.map(f => h("button", {
@@ -488,9 +499,9 @@ function panelSkin(p) {
       h("div", { class: "why" }, "Square dots feel digital and engineered; round ones warm; diamonds sharp and decorative.")),
     control("dotSize"),
     h("div", { class: "ctl" }, h("div", { class: "top-line" }, h("span", { class: "lbl" }, "Alternate letters", h("span", { class: "term" }, "stylistic sets"), tag("outline"))),
-      alts.length ? chipset(alts) : h("p", { class: "hint" }, "This skeleton has no built-in alternates."), h("div", { class: "why" }, "Shapes the skeleton's designer drew as options. Switched on, they become your default letters.")),
+      alts.length ? chipset(alts) : h("p", { class: "hint" }, "This foundation has no built-in alternates."), h("div", { class: "why" }, "Shapes the foundation's designer drew as options. Switched on, they become your default letters.")),
     h("div", { class: "ctl" }, h("div", { class: "top-line" }, h("span", { class: "lbl" }, "Figure style", h("span", { class: "term" }, "numerals"), tag("outline"))),
-      figs.length ? chipset(figs) : h("p", { class: "hint" }, "No figure options in this skeleton."), h("button", { class: "btn ghost sm", onclick: () => { S.ui.view = "numerals"; save(); renderViews(); schedule(); } }, "Show Numerals & Symbols")),
+      figs.length ? chipset(figs) : h("p", { class: "hint" }, "No figure options in this foundation."), h("button", { class: "btn ghost sm", onclick: () => { S.ui.view = "numerals"; save(); renderViews(); schedule(); } }, "Show Numerals & Symbols")),
     locked(LOCKED.glyphs)));
   p.append(h("button", { class: "btn sm next", onclick: () => go("export") }, "Next: Export"));
 }
@@ -522,13 +533,13 @@ function panelExport(p) {
     h("label", { class: "fld" }, h("span", { class: "mono quiet" }, "Version"), ver, h("span", { class: "fine" }, "0.100 for a first draft, 1.000 for release.")),
     h("p", { class: "fine" }, `Written into every font: copyright MakeReign, the original designer's credit and the ${INFO.licence} licence.`)));
   p.append(section("weights", { tags: ["axis"] },
-    h("ul", { class: "sum" }, S.styles.map((s, i) => h("li", {}, h("button", { class: "link", onclick: () => { S.active = i; go("body"); } }, s.name), h("span", { class: "fine" }, styleSummary(s))))),
-    h("button", { class: "btn ghost sm", onclick: () => go("body") }, "Add or edit styles")));
+    h("ul", { class: "sum" }, S.styles.map((s, i) => h("li", {}, h("button", { class: "link", onclick: () => { S.active = i; go("construction"); } }, s.name), h("span", { class: "fine" }, styleSummary(s))))),
+    h("button", { class: "btn ghost sm", onclick: () => go("construction") }, "Add or edit styles")));
   p.append(section("metrics", { tags: ["metrics"], keys: ["lineGap"] }, control("lineGap"),
     h("p", { class: "fine" }, `TrueType outlines, ${INFO.upm} units per em. Vertical metrics are recalculated to fit every glyph, so taller ascenders or deeper descenders never clip in apps. Overlaps are merged and hinting is removed (modern screens don't need it).`)));
   const feats = S.skin.features.map(t => INFO.features.find(f => f.tag === t)?.label || t);
-  p.append(section("features", {}, feats.length ? h("div", { class: "chips" }, feats.map(f => h("span", { class: "chip static" }, f))) : h("p", { class: "fine" }, "No alternates switched on. Kerning and the skeleton's standard features (ligatures and the like) are kept."),
-    h("button", { class: "btn ghost sm", onclick: () => go("skin") }, "Change in Skin")));
+  p.append(section("features", {}, feats.length ? h("div", { class: "chips" }, feats.map(f => h("span", { class: "chip static" }, f))) : h("p", { class: "fine" }, "No alternates switched on. Kerning and the foundation's standard features (ligatures and the like) are kept."),
+    h("button", { class: "btn ghost sm", onclick: () => go("character") }, "Change in Character")));
   const f = h("div");
   [["otf", "OTF", "Desktop apps: Figma, Adobe"], ["ttf", "TTF", "Desktop apps and Office"], ["woff2", "WOFF2", "Websites"]].forEach(([k, l, d]) => {
     const cb = h("input", { type: "checkbox" }); cb.checked = S.exp.formats.includes(k);
@@ -610,7 +621,7 @@ function recipe() {
 }
 function fromRecipe(r) {
   if (!r?.base?.family) throw new Error("bad");
-  return migrate({ v: 3, step: "body", base: r.base, fam: r.fam, styles: r.styles || [], active: 0, skin: r.skin, exp: { familyName: r.familyName || "", formats: r.formats, designer: r.meta?.designer || "", version: r.meta?.version || "0.100" }, ui: S.ui });
+  return migrate({ v: 3, step: "construction", base: r.base, fam: r.fam, styles: r.styles || [], active: 0, skin: r.skin, exp: { familyName: r.familyName || "", formats: r.formats, designer: r.meta?.designer || "", version: r.meta?.version || "0.100" }, ui: S.ui });
 }
 
 /* ---------- drawing: every view is the engine's outlines, as SVG ---------- */
@@ -637,7 +648,7 @@ function frame() {
   const c = $("#canvas");
   if (!MODEL || !style()) {
     c.innerHTML = "";
-    c.append(h("div", { class: "empty" }, h("span", { class: "mono quiet" }, "Preview"), h("p", { class: "display" }, "Start with a skeleton"), h("p", { class: "fine" }, "Choose an open font on the left. You'll see the full alphabet here, reshaping live as you drag.")));
+    c.append(h("div", { class: "empty" }, h("span", { class: "mono quiet" }, "Preview"), h("p", { class: "display" }, "Choose a foundation"), h("p", { class: "fine" }, "Pick an open-source font on the left. You'll see the full alphabet here, reshaping live as you drag.")));
     return;
   }
   const base = baseFont();
@@ -749,7 +760,7 @@ function drawCanvas() {
 function setStatus(msg, err) {
   const st = $("#status"); st.innerHTML = "";
   if (msg) { st.append(h("span", { style: err ? "color:var(--maroon)" : "" }, msg)); return; }
-  if (!INFO || !MODEL) { st.append(h("span", {}, S.base ? `Loading ${S.base.family}…` : "Pick a skeleton to begin")); return; }
+  if (!INFO || !MODEL) { st.append(h("span", {}, S.base ? `Loading ${S.base.family}…` : "Choose a foundation to begin")); return; }
   const mode = holding ? "Showing this style before any Lab reshaping" : "Live outlines: exactly what you'll export";
   st.append(h("span", {}, `${INFO.family} · ${INFO.licence} · ${INFO.glyphs} glyphs`), h("span", {}, `${mode}${style() ? ` · ${style().name}` : ""}`));
 }
@@ -764,7 +775,7 @@ function drawInspector() {
   const B = FRAME.base, A = FRAME.out, n = A.cmap.get(G.ch.codePointAt(0));
   el.append(h("div", { class: "insp-h" }, h("span", { class: "mono" }, "Inspector"),
     h("div", { class: "row tight" }, h("button", { class: "btn ghost sm", onclick: () => navGlyph(-1), "aria-label": "Previous glyph" }, "←"), h("button", { class: "btn ghost sm", onclick: () => navGlyph(1), "aria-label": "Next glyph" }, "→"), h("button", { class: "x", onclick: closeInspector, "aria-label": "Close inspector" }, "×"))));
-  if (!n) { el.append(h("p", { class: "fine" }, "This skeleton doesn't contain that character.")); return; }
+  if (!n) { el.append(h("p", { class: "fine" }, "This foundation doesn't contain that character.")); return; }
   const bb = E.resolvedBox(n, B.glyphs, B), ab = E.resolvedBox(n, A.glyphs, A);
   const ba = B.glyphs.get(n).a, aa = A.glyphs.get(n).a;
   el.append(h("div", { class: "insp-title" }, h("span", { class: "insp-ch" }, G.ch), h("div", {}, h("b", {}, n), h("div", { class: "fine" }, `U+${G.ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")} · ${style().name}`))));
@@ -776,7 +787,7 @@ function drawInspector() {
     row("Advance width", ba, aa), row("Left sidebearing", bb ? bb.x0 : 0, ab ? ab.x0 : 0), row("Right sidebearing", bb ? ba - bb.x1 : 0, ab ? aa - ab.x1 : 0),
     h("li", {}, h("span", {}, "Points"), h("span", { class: "mono" }, `${E.pointCount(n, B)} → ${E.pointCount(n, A)}`)),
     row("x-height", B.metrics.xh, A.metrics.xh), row("Cap height", B.metrics.cap, A.metrics.cap)));
-  el.append(h("p", { class: "fine" }, "Per 1000 units. Outlined: the skeleton. Filled: yours. Updates live as you drag."));
+  el.append(h("p", { class: "fine" }, "Per 1000 units. Outlined: the foundation. Filled: yours. Updates live as you drag."));
 }
 function glyphSvg(B, A, n) {
   const upm = B.upm, mB = B.metrics, mA = A.metrics;
@@ -807,7 +818,7 @@ function drawSetups() {
   const box = $("#setupList"); box.innerHTML = ""; const l = setups();
   if (!l.length) { box.append(h("p", { class: "fine" }, "Nothing saved yet.")); return; }
   l.forEach((s, i) => box.append(h("div", { class: "setup" },
-    h("div", {}, h("b", {}, s.name), h("div", { class: "fine" }, `${s.recipe.base?.family || "No skeleton"} · ${s.recipe.styles?.length || 0} styles · ${new Date(s.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`)),
+    h("div", {}, h("b", {}, s.name), h("div", { class: "fine" }, `${s.recipe.base?.family || "No foundation"} · ${s.recipe.styles?.length || 0} styles · ${new Date(s.at).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}`)),
     h("div", { class: "row tight" },
       h("button", { class: "btn sm", onclick: async () => { const fam = S.base?.family; S = fromRecipe(s.recipe); save(); $("#setupsDlg").close(); toast(`Loaded ${s.name}`); if (fam !== S.base.family) { INFO = null; MODEL = null; } render(); await restoreBase(); } }, "Load"),
       h("button", { class: "btn ghost sm", onclick: () => { const n = setups(); n.splice(i, 1); putSetups(n); drawSetups(); } }, "Delete")))));
@@ -815,7 +826,7 @@ function drawSetups() {
 $("#setupsBtn").onclick = () => { drawSetups(); $("#setupName").value = ""; $("#setupsDlg").showModal(); };
 $("#setupsX").onclick = () => $("#setupsDlg").close();
 $("#saveSetup").onclick = () => {
-  if (!S.base) { toast("Pick a skeleton first"); return; }
+  if (!S.base) { toast("Choose a foundation first"); return; }
   const name = $("#setupName").value.trim() || `${S.exp.familyName || "Setup"} · ${new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
   const l = setups().filter(s => s.name !== name); l.unshift({ name, at: Date.now(), recipe: recipe() }); putSetups(l.slice(0, 30)); drawSetups(); toast(`Saved ${name}`);
 };
@@ -848,5 +859,5 @@ $("#loadRecipe").onclick = async () => {
 
 let introSeen = false; try { introSeen = !!localStorage.getItem("mrad-type-lab-intro"); } catch (e) {}
 showIntro(!introSeen);
-if (!S.base) S.step = "skeleton";
+if (!S.base) S.step = "foundation";
 render(); restoreBase();
