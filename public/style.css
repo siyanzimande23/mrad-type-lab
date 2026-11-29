@@ -270,3 +270,4 @@ input[type=range].banded:disabled{opacity:.4}
 .insp-ch{font-family:var(--sans)}
 .metrics-row{flex-wrap:wrap;row-gap:4px}
 .metrics-row span{white-space:nowrap}
+.picked .change{align-self:flex-start;margin-top:2px}
