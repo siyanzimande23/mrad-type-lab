@@ -107,8 +107,17 @@ def pick_file(m, filename=None, italic=False):
         for f in files:
             if f["filename"] == filename:
                 return f
-        raise TypeLabError("File not found in family")
-    vf = [f for f in files if "VariableFont" in f["filename"] and (("Italic" in f["filename"]) == italic)]
+        # Saved projects keep the file name from the day the foundation was picked. Google Fonts renames and moves
+        # files over time, so match on the bare name, then fall back to the family's current default file.
+        base = filename.split("/")[-1].lower()
+        for f in files:
+            if f["filename"].split("/")[-1].lower() == base:
+                return f
+        italic = italic or "italic" in base
+    if not files:
+        raise TypeLabError("This family has no TrueType files to build from.")
+    is_vf = lambda n: "VariableFont" in n or re.search(r"\[[A-Za-z,]+\]\.ttf$", n)  # Name-VariableFont_wght.ttf or Name[wght].ttf
+    vf = [f for f in files if is_vf(f["filename"]) and (("Italic" in f["filename"]) == italic)]
     if vf:
         return vf[0]
     reg = [f for f in files if re.search(r"-Regular\.ttf$", f["filename"])]
