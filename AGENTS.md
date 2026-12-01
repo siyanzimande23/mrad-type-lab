@@ -5,7 +5,7 @@ Flow: **00 Foundation** (browse and pick an OFL/Apache family) → **01 Blueprin
 (axes, weight and pen, geometry, spacing, posture, per style) → **03 Character** (terminals, corners, joins, ink traps,
 stencil, crossbars, dots, alternates) → **04 Export** (metadata, metrics, features, zip of OTF, TTF, WOFF2, licence,
 specimen, recipe). The recipe keeps its older field names (`fam`, `styles`, `skin`) so saved recipes still load.
-v0.3 beta for stress-testing with the AD chapter and the creative tech director. Drawing comes later.
+v0.4 beta for stress-testing with the AD chapter. Includes a glyph editor (pen, points, handles) and a blank-canvas start. Everything is free: projects save in the browser and as a downloadable project file (.mradtype.json). No database.
 
 ## How it's built
 - One design engine: `public/engine.js` does all outline geometry, live in the browser and for export. Never add a

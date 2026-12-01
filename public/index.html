@@ -15,7 +15,7 @@
   <div class="intro-in">
     <div class="intro-top">
       <span class="brand">MakeReign<sup>®</sup></span>
-      <span class="mono">MRAD Type Lab · v0.3 beta</span>
+      <span class="mono">MRAD Type Lab · v0.4 beta</span>
     </div>
     <h1 class="display">Build a typeface<br>from the bones up</h1>
     <p class="lead">A workshop for building typefaces. Start from an open-source foundation, draw up the blueprint, construct the letterforms and refine their character, then export a font family that's ready to use.</p>
@@ -59,7 +59,7 @@
   <div class="top-l">
     <span class="brand">MakeReign<sup>®</sup></span>
     <span class="title">MRAD Type Lab</span>
-    <span class="pill">v0.3 beta</span>
+    <span class="pill">v0.4 beta</span>
   </div>
   <nav class="steps" id="steps"></nav>
   <div class="top-r">
@@ -90,7 +90,8 @@
 
 <dialog id="recipeDlg">
   <div class="dlg-h"><span class="mono">Recipe</span><button class="x" id="dlgX" aria-label="Close">×</button></div>
-  <p class="fine">Your settings as a file. Copy it to save or share, or paste one in to pick up where someone left off.</p>
+  <p class="fine">Your whole project (settings and drawings) as a file. Download it as your backup or to share; open one to pick up where someone left off. Projects also save in this browser automatically.</p>
+  <div class="row" style="margin:10px 0"><button class="btn sm" id="downloadProject">Download project file</button><label class="btn ghost sm filebtn">Open project file<input type="file" id="openProject" accept=".json,application/json" hidden></label></div>
   <textarea id="recipeTxt" rows="12" spellcheck="false"></textarea>
   <div class="dlg-f"><button class="btn ghost sm" id="copyRecipe">Copy</button><button class="btn sm" id="loadRecipe">Load pasted recipe</button></div>
 </dialog>
@@ -102,6 +103,7 @@
 </dialog>
 <div class="toast" id="toast"></div>
 <script src="engine.js"></script>
+<script src="editor.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

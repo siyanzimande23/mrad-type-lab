@@ -1,7 +1,7 @@
 # MRAD Type Lab
 
 A typeface workshop: choose an open-source foundation, draw up the blueprint, construct the letterforms, refine the character, export a font family.
-v0.3 beta, built for MakeReign's Art Direction chapter.
+v0.4 beta, built for MakeReign's Art Direction chapter.
 
 ## Run it locally
 ```
@@ -53,7 +53,13 @@ them when they are installed on the viewer's computer, and fall back to Geist (O
 MakeReign has web licences, add the licensed .woff2 files to `public/fonts/brand/` and point the `@font-face`
 rules in `public/style.css` at them.
 
-## Limits in v0.3
+## New in v0.4
+
+- Glyph editor: double-click any letter, or press "Edit outline". Pen tool (P), select tool (V), snapping to the guides, undo and redo.
+- Blank canvas: start an original typeface from nothing and draw each letter.
+- Saving is free: work is kept in your browser automatically. Use Recipe > "Download project file" to keep a copy or share it, and "Open project file" to carry on elsewhere.
+
+## Limits in v0.4
 - Needs TrueType-outline foundations (nearly all Google Fonts); CFF foundations are refused with a clear message.
 - Stroke weight controls add weight; to go lighter, use the foundation's Weight axis.
 - Openness and stroke-end angle need stroke ends cut at an angle; foundations with rounded ends show a note.

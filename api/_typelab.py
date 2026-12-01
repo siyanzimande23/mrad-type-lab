@@ -297,9 +297,10 @@ def rename(font, family, style, base_meta, licence_kind, version="0.100"):
     ps = f"{fam_ps}-{sty_ps}"[:63]
     rib = style in RIBBI
     base_copy = base_meta.get("copyright", "").strip()
+    original = licence_kind == "Original"  # drawn from a blank canvas: MakeReign's own work
     lic_desc = ("This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
-                if licence_kind == "OFL" else "Licensed under the Apache License, Version 2.0")
-    lic_url = "https://openfontlicense.org" if licence_kind == "OFL" else "https://www.apache.org/licenses/LICENSE-2.0"
+                if licence_kind == "OFL" else f"Copyright 2026 {HOLDER}. All rights reserved." if original else "Licensed under the Apache License, Version 2.0")
+    lic_url = "https://openfontlicense.org" if licence_kind == "OFL" else "https://makereign.com" if original else "https://www.apache.org/licenses/LICENSE-2.0"
     keep = [r for r in n.names if r.nameID >= 256]
     n.names = keep
     vals = {0: f"{base_copy}\nModifications Copyright 2026 {HOLDER}.".strip(),
@@ -309,6 +310,10 @@ def rename(font, family, style, base_meta, licence_kind, version="0.100"):
             6: ps, 8: HOLDER,
             9: (f"{base_meta['by']} for {HOLDER}; " if base_meta.get("by") else "") + f"{base_meta.get('designer','')} (original design); shaped in MRAD Type Lab",
             13: lic_desc, 14: lic_url, 16: family, 17: style}
+    if original:
+        vals[0] = f"Copyright 2026 {HOLDER}. All rights reserved."
+        vals[5] = f"Version {version}; drawn in MRAD Type Lab"
+        vals[9] = (f"{base_meta['by']} for {HOLDER}" if base_meta.get("by") else HOLDER) + "; drawn in MRAD Type Lab"
     for k, v in vals.items():
         n.setName(v, k, 3, 1, 0x409)
     italic = "Italic" in style

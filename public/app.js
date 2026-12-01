@@ -118,7 +118,7 @@ const SYMBOLS = [["Currency", "$€£¥¢"], ["Maths", "+−×÷=<>±%‰"], ["P
 const GLYPHS = [...UPPER, ...LOWER, ...NUMS, ..."&@#%*?!()€£$→".split("")];
 const DEV_NO_GOOGLE = location.hostname === "localhost" || location.hostname === "127.0.0.1";
 
-const newStyle = (name = "Regular") => ({ name, axes: {}, track: 0, word: 0, vx: 0, vy: 0, stress: 0, square: 0, aperture: 0, slant: 0, sb: 100, kern: 100 });
+const newStyle = (name = "Regular") => ({ name, axes: {}, track: 0, word: 0, vx: 0, vy: 0, stress: 0, square: 0, aperture: 0, slant: 0, sb: 100, kern: 100, glyphs: {} });
 const blank = () => ({
   v: 3, step: "foundation", base: null,
   fam: { xh: 0, cap: 0, asc: 0, desc: 0, fig: 0, width: 0, lineGap: null },
@@ -138,7 +138,9 @@ function migrate(s) {
 }
 let S = load();
 function load() { try { return migrate(JSON.parse(localStorage.getItem("mrad-type-lab"))); } catch (e) { return blank(); } }
-function save() { try { localStorage.setItem("mrad-type-lab", JSON.stringify(S)); } catch (e) {} }
+function save() { try { localStorage.setItem("mrad-type-lab", JSON.stringify(S)); } catch (e) { toast("Browser storage is full: download the project file from Recipe to keep your work safe"); } }
+let saveTimer = null;
+function saveSoon() { clearTimeout(saveTimer); saveTimer = setTimeout(save, 400); }
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove("on"), 2600); }
 const style = () => S.styles[S.active];
 const scopeObj = scope => scope === "fam" ? S.fam : scope === "skin" ? S.skin : style();
@@ -168,7 +170,32 @@ async function postBig(path, obj) {
 }
 async function loadCatalogue() { if (!CAT) CAT = await (await api("/api/catalogue")).json(); return CAT; }
 const featKey = () => [...S.skin.features].sort().join(",");
+/* ---------- blank canvas: a new font with no foundation ---------- */
+const BLANK_CHARS = " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,:;!?'\"-–—()[]{}&@#%*/\\+=<>€£$→‘’“”•…";
+const DIGIT_NAMES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
+const glyphNameFor = ch => /[A-Za-z]/.test(ch) ? ch : /[0-9]/.test(ch) ? DIGIT_NAMES[+ch] : ch === " " ? "space" : "uni" + ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0");
+const BLANK_METRICS = { xh: 500, cap: 700, asc: 750, desc: -250, fig: 700, ascender: 900, descender: -250 };
+function blankModel(name) {
+  const glyphs = { ".notdef": { a: 500, p: [], e: [] } }, cmap = {}, cls = {};
+  for (const ch of BLANK_CHARS) {
+    const n = glyphNameFor(ch); glyphs[n] = { a: ch === " " ? 250 : 600, p: [], e: [] }; cmap[ch.codePointAt(0)] = n;
+    cls[n] = /\p{Ll}/u.test(ch) ? "l" : /\p{Lu}/u.test(ch) ? "u" : /\p{Nd}/u.test(ch) ? "f" : "o";
+  }
+  return E.fromJSON({ family: name, upm: 1000, axes: [], avar: {}, cmap, cls, glyphs, kern: {}, metrics: { ...BLANK_METRICS } });
+}
+function blankInfo(name) {
+  return { family: name, blank: true, licence: "Original", axes: [], features: [], glyphs: BLANK_CHARS.length, upm: 1000, rfn: [], outline: "TrueType", file: null };
+}
+function startBlank(name) {
+  name = (name || "").trim() || "Untitled Sans";
+  S = { ...blank(), ui: S.ui, step: "blueprint", base: { blank: true, family: name } };
+  S.styles = [newStyle("Regular")]; S.active = 0; S.exp.familyName = name;
+  INFO = blankInfo(name); MODEL = blankModel(name); MODEL_KEY = `blank|${name}`; FRAME = null; SETTLED.clear();
+  save(); render(); toast(`${name} started: click any letter, then Edit outline (or double-click it) to draw`);
+}
+const isBlank = () => !!(S.base && S.base.blank);
 async function loadModel() {
+  if (isBlank()) { if (!MODEL || MODEL_KEY !== `blank|${S.base.family}`) { MODEL = blankModel(S.base.family); MODEL_KEY = `blank|${S.base.family}`; } return; }
   const key = `${S.base.family}|${featKey()}`;
   if (MODEL && MODEL_KEY === key) return;
   setStatus("Loading the foundation's outlines…");
@@ -195,6 +222,7 @@ async function selectBase(fam) {
 }
 async function restoreBase() {
   if (!S.base) return;
+  if (isBlank()) { INFO = blankInfo(S.base.family); await loadModel(); if (!S.styles.length) S.styles = [newStyle("Regular")]; render(); return; }
   try {
     INFO = await (await api(`/api/info?family=${encodeURIComponent(S.base.family)}`)).json();
     await loadModel();
@@ -207,7 +235,7 @@ const axesKey = s => JSON.stringify(Object.entries(s.axes).sort());
 let settleTimer = null;
 function settle() {
   clearTimeout(settleTimer);
-  if (!MODEL || !style()) return;
+  if (!MODEL || !style() || isBlank()) return;
   const key = `${MODEL_KEY}|${axesKey(style())}`;
   if (SETTLED.has(key)) return;
   settleTimer = setTimeout(async () => {
@@ -218,6 +246,15 @@ function settle() {
       if (`${MODEL_KEY}|${axesKey(style())}` === key) schedule();
     } catch (e) { /* the live outlines stay on screen */ }
   }, 260);
+}
+/* Drawings made in the editor replace the base glyphs before the engine runs, for preview and export alike. */
+const quadCache = new WeakMap();
+function quadOf(d) { let q = quadCache.get(d); if (!q) { q = E.cubicToQuad(d.c, 0.75); quadCache.set(d, q); } return q; }
+function withDrawings(font, drawings) {
+  const names = Object.keys(drawings || {}); if (!names.length) return font;
+  const glyphs = new Map(font.glyphs);
+  for (const n of names) if (glyphs.has(n)) glyphs.set(n, { a: drawings[n].a, c: quadOf(drawings[n]) });
+  return { ...font, glyphs, _m: null };
 }
 function baseFont() {
   const s = style();
@@ -383,6 +420,15 @@ function reportLine(key, none) {
 
 /* ---------- 00 Foundation ---------- */
 function pickedCard(withChange) {
+  if (isBlank()) {
+    const drawn = Object.keys(style().glyphs || {}).length;
+    return h("div", { class: "picked" },
+      h("div", { class: "row", style: "justify-content:space-between" }, h("b", {}, INFO.family), h("span", { class: "pill" }, "Original")),
+      h("div", { class: "fine" }, `Blank canvas · ${drawn} of ${BLANK_CHARS.length - 1} characters drawn · 1000 units per em`),
+      h("div", { class: "metrics-row mono" }, [["x-height", BLANK_METRICS.xh], ["Caps", BLANK_METRICS.cap], ["Asc", BLANK_METRICS.asc], ["Desc", Math.abs(BLANK_METRICS.desc)]].map(([l, v]) => h("span", {}, h("i", {}, l), v))),
+      h("div", { class: "fine" }, "Starting guides. Draw to them, then move them later with the proportion controls: your drawings follow."),
+      withChange ? h("button", { class: "btn ghost sm change", onclick: () => go("foundation") }, "Change foundation") : null);
+  }
   const M = E.measure(baseFont()), u = MODEL.k;
   return h("div", { class: "picked" },
     h("div", { class: "row", style: "justify-content:space-between" }, h("b", {}, INFO.family), h("span", { class: "pill" }, INFO.licence)),
@@ -392,13 +438,22 @@ function pickedCard(withChange) {
     h("div", { class: "caps" }, capList()),
     withChange ? h("button", { class: "btn ghost sm change", onclick: () => go("foundation") }, "Change foundation") : null);
 }
+function blankCard() {
+  const nm = h("input", { class: "input wide", placeholder: "Name it, e.g. Exploration Sans", maxlength: 40, "aria-label": "New typeface name" });
+  return h("div", { class: "blank-card" },
+    h("b", {}, "Start from a blank canvas"),
+    h("p", { class: "fine" }, "Draw an original typeface with the pen and point tools. Everything you draw is MakeReign's own, all rights reserved."),
+    h("div", { class: "row" }, nm, h("button", { class: "btn sm", onclick: () => { if (MODEL && !confirm("Start a new blank typeface? Your current settings stay saved in Setups only if you saved them.")) return; startBlank(nm.value); } }, "Start blank")));
+}
 function panelFoundation(p) {
-  if (MODEL && INFO) {
+  p.append(blankCard());
+  if (MODEL && INFO && !isBlank()) {
     p.append(h("div", { class: "mono quiet sel-lbl" }, "Your foundation"), pickedCard(false),
       h("button", { class: "btn sm next-top", onclick: () => go("blueprint") }, "Next: Blueprint"),
       h("p", { class: "fine" }, "Switch at any time: your blueprint, construction and character settings carry over to the new foundation."));
   }
-  p.append(h("div", { class: "mono quiet sel-lbl" }, MODEL ? "All foundations" : "Browse foundations"), ...pickerBody());
+  if (isBlank()) p.append(h("div", { class: "mono quiet sel-lbl" }, "Your blank typeface"), pickedCard(false), h("button", { class: "btn sm next-top", onclick: () => go("blueprint") }, "Next: Blueprint"));
+  p.append(h("div", { class: "mono quiet sel-lbl" }, "Or build on an open-source foundation"), ...pickerBody());
 }
 
 /* ---------- 01 Blueprint ---------- */
@@ -458,6 +513,7 @@ function stylesBar() {
     const root = n === "Blank" ? "Style" : n === "Duplicate current" ? style().name : n;
     let name = root, k = 2; while (S.styles.some(s => s.name === name)) name = `${root} ${k++}`;
     const ns = n === "Duplicate current" ? { ...JSON.parse(JSON.stringify(style())), name } : makeStyle(name, PRESETS[n] ? n : null);
+    if (isBlank() && n !== "Duplicate current") ns.glyphs = JSON.parse(JSON.stringify(style().glyphs || {}));
     S.styles.push(ns); S.active = S.styles.length - 1; save(); render(); settle();
   };
   chips.append(add);
@@ -467,8 +523,20 @@ function stylesBar() {
     h("div", { class: "row" }, nm, S.styles.length > 1 ? h("button", { class: "btn ghost sm", onclick: () => { S.styles.splice(S.active, 1); S.active = 0; save(); render(); settle(); } }, "Remove") : null),
     h("p", { class: "fine" }, "Everything in Construction shapes the selected style only. Make a Display, a Text and a Micro and tune each for its job."));
 }
+SECTIONS.drawings = ["Drawings", "Your own letterforms. Redraw any glyph point by point, or draw new ones from blank: they replace the original and every control above still works on them."];
+function drawingsSection() {
+  const st = style(), names = Object.keys(st.glyphs || {});
+  const rev = new Map(); for (const [cp, n] of FRAME ? FRAME.foundation.cmap : []) if (!rev.has(n)) rev.set(n, String.fromCodePoint(cp));
+  const chips = h("div", { class: "chips" }, names.map(n => h("button", { class: "chip", onclick: () => openEditor(rev.get(n) || n) }, rev.get(n) || n)));
+  const others = S.styles.filter(x => x !== st);
+  return section("drawings", { tags: ["outline"], extraChanged: names.length, onReset: () => { st.glyphs = {}; } },
+    names.length ? chips : h("p", { class: "fine" }, isBlank() ? "Nothing drawn yet. Click a letter in the preview, then Draw this letter, or double-click any letter." : "No glyphs redrawn yet. Click a letter in the preview, then Edit outline, or double-click any letter."),
+    h("p", { class: "fine" }, "Drawings belong to this style. Weights between styles come with key weights in the next update."),
+    others.length && names.length ? h("button", { class: "btn ghost sm", onclick: () => { for (const o of others) o.glyphs = { ...(o.glyphs || {}), ...JSON.parse(JSON.stringify(st.glyphs)) }; save(); toast(`Copied ${names.length} drawings to ${others.length} other style${others.length > 1 ? "s" : ""}`); } }, "Copy drawings to the other styles") : null);
+}
 function panelBody(p) {
   p.append(stylesBar());
+  p.append(drawingsSection());
   const axChanged = INFO.axes.filter(a => (style().axes[a.tag] ?? a.default) !== a.default).length;
   p.append(section("axes", { tags: ["axis"], extraChanged: axChanged, onReset: () => { for (const a of INFO.axes) style().axes[a.tag] = a.default; settle(); } },
     ...(INFO.axes.length ? INFO.axes.map(axisControl) : [h("p", { class: "hint" }, "This foundation has fixed styles, so it has no axes. Everything below still works.")])));
@@ -509,6 +577,7 @@ function panelSkin(p) {
 /* ---------- 04 Export ---------- */
 function nameProblem(v) {
   const n = v.trim().toLowerCase();
+  if (isBlank()) return /^[A-Za-z0-9 ]{1,40}$/.test(v.trim()) ? null : "Letters, numbers and spaces only, up to 40 characters.";
   const bad = (INFO.rfn || []).find(r => n.includes(r.toLowerCase()));
   if (bad) return `"${bad}" is the original font's reserved name, so it can't be in yours.`;
   if (n === S.base.family.toLowerCase()) return "Give it a new name, different from the original.";
@@ -548,7 +617,7 @@ function panelExport(p) {
   });
   p.append(section("formats", {}, f, h("p", { class: "fine" }, "Every download also has specimen.html (open it in a browser), README.md, the licence and recipe.json to reopen your work here.")));
   p.append(h("div", { class: "summary" }, h("div", { class: "mono quiet" }, "What changes"), h("ul", { class: "sum" }, changeList().map(c => h("li", {}, h("span", {}, c))))));
-  p.append(h("div", { class: "warn" }, `Built on ${S.base.family} (${INFO.licence}). Your family stays under the same licence: free for any use, including clients, but it can't be sold on its own.`));
+  p.append(h("div", { class: "warn" }, isBlank() ? "Drawn from a blank canvas: the fonts are MakeReign's own work, copyright MakeReign, all rights reserved." : `Built on ${S.base.family} (${INFO.licence}). Your family stays under the same licence: free for any use, including clients, but it can't be sold on its own.`));
   const btn = h("button", { class: "btn primary wide", onclick: () => doBuild(btn) }, "Build and download");
   p.append(btn); check();
 }
@@ -568,6 +637,7 @@ function changeList() {
     rows.push(`${s.name}: ${styleSummary(s)}${b.length ? "; " + b.join(", ") : ""}`);
   }
   if (S.skin.features.length) rows.push(`Alternates: ${S.skin.features.join(", ")}`);
+  for (const st of S.styles) { const n = Object.keys(st.glyphs || {}).length; if (n) rows.push(`${st.name}: ${n} glyph${n > 1 ? "s" : ""} ${isBlank() ? "drawn" : "redrawn"} in the editor`); }
   if (S.fam.lineGap != null) rows.push(`Line gap ${S.fam.lineGap}`);
   return rows;
 }
@@ -579,12 +649,14 @@ async function doBuild(btn) {
   try {
     for (const [i, s] of S.styles.entries()) {
       btn.textContent = `Shaping ${s.name} (${i + 1} of ${S.styles.length})…`; setStatus(`${s.name}: fetching the full character set…`);
-      const inst = E.fromJSON({ ...(await (await post("/api/instance", { family: S.base.family, file: S.base.file, axes: s.axes, features: S.skin.features, full: true })).json()), kern: {} });
+      const inst = isBlank() ? MODEL : E.fromJSON({ ...(await (await post("/api/instance", { family: S.base.family, file: S.base.file, axes: s.axes, features: S.skin.features, full: true })).json()), kern: {} });
       setStatus(`${s.name}: reshaping every glyph…`);
-      const R = E.apply(inst, { fam: S.fam, style: s, skin: S.skin });
+      const R = E.apply(withDrawings(inst, s.glyphs), { fam: S.fam, style: s, skin: S.skin });
       const glyphs = {}; for (const [n, g] of R.glyphs) glyphs[n] = E.pack(g);
       setStatus(`${s.name}: compiling TTF, OTF and WOFF2…`);
-      const res = await (await postBig("/api/buildstyle", { recipe: rec, style: s, outlines: { glyphs, slits: R.slits } })).json();
+      const outlines = { glyphs, slits: R.slits };
+      if (isBlank()) { outlines.cmap = Object.fromEntries([...MODEL.cmap].map(([cp, n]) => [cp, n])); outlines.metrics = R.metrics; }
+      const res = await (await postBig("/api/buildstyle", { recipe: rec, style: s, outlines })).json();
       for (const [path, b64] of Object.entries(res.files)) if (!path.startsWith("WOFF2/") || res.keepWoff2) files.push([path, b64ToBytes(b64)]);
       built.push({ ps: res.ps, style: s, woff2: Object.entries(res.files).find(([p]) => p.startsWith("WOFF2/"))[1] });
     }
@@ -651,14 +723,17 @@ function frame() {
     c.append(h("div", { class: "empty" }, h("span", { class: "mono quiet" }, "Preview"), h("p", { class: "display" }, "Choose a foundation"), h("p", { class: "fine" }, "Pick an open-source font on the left. You'll see the full alphabet here, reshaping live as you drag.")));
     return;
   }
-  const base = baseFont();
+  const foundation = baseFont(), base = withDrawings(foundation, style().glyphs);
   const text = viewText() + (G.ch || "");
   const names = new Set(); for (const ch of text) { const n = base.cmap.get(ch.codePointAt(0)); if (n) names.add(n); }
   const sp = base.cmap.get(32); if (sp) names.add(sp);
   const out = E.apply(base, { fam: S.fam, style: style(), skin: S.skin }, { names: [...names] });
   const first = !FRAME;
-  FRAME = { base, out };
-  if (first) renderPanel(); // safe ranges need measurements from the first frame
+  const sig = r => r ? Object.entries(r).map(([k2, n]) => `${k2}:${n > 0}`).join() : "";
+  const notesChanged = FRAME && sig(FRAME.out.report) !== sig(out.report);
+  FRAME = { base, out, foundation };
+  if (ED && ED.preview) drawEditorPreview();
+  if (first || notesChanged) renderPanel(); // safe ranges and "nothing found" notes follow the latest frame
   drawCanvas();
   if (G.ch) drawInspector();
 }
@@ -694,9 +769,11 @@ function lineSvg(font, text, px, opts = {}) {
       const cell = sv("g", { transform: `translate(${it.x} 0)`, class: "g", "data-ch": it.ch });
       cell.append(sv("rect", { x: 0, y: -top, width: it.a, height: H, class: "hit" }));
       if (d) cell.append(sv("path", { d }));
+      else if (INFO && INFO.blank && it.ch.trim()) { const t = sv("text", { x: it.a / 2, y: 0, "text-anchor": "middle", "font-size": font.upm * 0.7, class: "todo" }); t.textContent = it.ch; cell.append(t); }
       if (G.ch === it.ch) cell.classList.add("sel");
       g.append(cell);
     } else if (d) g.append(sv("path", { d, transform: `translate(${it.x} 0)` }));
+    else if (INFO && INFO.blank && it.ch.trim()) { const t = sv("text", { x: it.x + it.a / 2, y: 0, "text-anchor": "middle", "font-size": font.upm * 0.7, class: "todo" }); t.textContent = it.ch; g.append(t); }
     for (const poly of (slits && slits[it.n]) || []) { masked = true; mask.append(sv("polygon", { points: poly.map(([x, y]) => `${x + it.x},${-y}`).join(" "), fill: "black" })); }
   }
   if (masked) { svg.append(mask); g.setAttribute("mask", `url(#${mask.id})`); }
@@ -765,8 +842,49 @@ function setStatus(msg, err) {
   st.append(h("span", {}, `${INFO.family} · ${INFO.licence} · ${INFO.glyphs} glyphs`), h("span", {}, `${mode}${style() ? ` · ${style().name}` : ""}`));
 }
 
+/* ---------- glyph editor (Draw depth) ---------- */
+let ED = null;
+function openEditor(ch) {
+  if (!MODEL || !FRAME) return;
+  const name = FRAME.foundation.cmap.get(ch.codePointAt(0));
+  if (!name) { toast("This font has no glyph for that character"); return; }
+  if (ED) ED.close();
+  const st = style(), found = FRAME.foundation, fg = found.glyphs.get(name);
+  const editable = n => E.simplifyCubic(E.quadToCubic(E.contoursOf(n, found)), found.upm / 500); // fewer, cleaner points
+  const fromFont = () => ({ a: fg ? fg.a : 600, c: editable(name) });
+  const current = st.glyphs[name] || fromFont();
+  const M = found.metrics;
+  const starters = GLYPHS.filter(c => c !== ch && found.cmap.get(c.codePointAt(0))).map(c => ({ ch: c, get: () => { const n = found.cmap.get(c.codePointAt(0)); return st.glyphs[n] ? JSON.parse(JSON.stringify(st.glyphs[n])) : { a: found.glyphs.get(n).a, c: editable(n) }; } }));
+  const host = $(".stage-body");
+  ED = TLEditor.open({
+    host, name, ch, drawing: current, ghost: isBlank() ? null : E.contoursOf(name, found),
+    metrics: { xh: M.xh, cap: M.cap, asc: M.asc, desc: M.desc, upm: found.upm }, starters,
+    onChange: d => { style().glyphs[name] = d; saveSoon(); schedule(); },
+    onRevert: () => { delete style().glyphs[name]; saveSoon(); schedule(); return isBlank() ? { a: 600, c: [] } : fromFont(); },
+    onClose: () => { ED = null; save(); renderPanel(); schedule(); },
+  });
+  ED.ch = ch; ED.preview = true;
+  schedule();
+}
+function drawEditorPreview() {
+  const el = ED.previewEl; if (!el || !FRAME) return;
+  el.innerHTML = "";
+  const c = ED.ch, F = FRAME.out;
+  const words = /[a-z]/.test(c) ? `n${c}n o${c}o ${c}` : /[A-Z]/.test(c) ? `H${c}H O${c}O ${c}` : `0${c}1 ${c}`;
+  el.append(lineSvg(F, words, 64), lineSvg(F, S.ui.sample || "Hamburgefonstiv", 30));
+}
+
 /* ---------- glyph inspector: before and after, live ---------- */
-$("#canvas").addEventListener("click", e => { const t = e.target.closest("[data-ch]"); if (!t || !MODEL) return; G.ch = t.dataset.ch; $("#inspector").hidden = false; schedule(); });
+let lastPick = 0;
+$(".stage-body").addEventListener("pointerdown", e => {
+  if (e.button !== 0 || !MODEL || ED) return;
+  // a second press within 400ms is a double-click: open the editor on the letter the first press chose
+  // (the first press reflows the canvas, so the second can land anywhere; the browser's dblclick can't be relied on)
+  const now = Date.now(); if (now - lastPick < 400 && G.ch) { lastPick = 0; openEditor(G.ch); return; }
+  const t = e.target.closest("#canvas [data-ch]"); if (!t) return;
+  lastPick = now; G.ch = t.dataset.ch; $("#inspector").hidden = false; schedule();
+});
+
 function closeInspector() { G.ch = null; $("#inspector").hidden = true; schedule(); }
 function navGlyph(dir) { const i = GLYPHS.indexOf(G.ch); G.ch = GLYPHS[(i + dir + GLYPHS.length) % GLYPHS.length]; schedule(); }
 function drawInspector() {
@@ -778,7 +896,8 @@ function drawInspector() {
   if (!n) { el.append(h("p", { class: "fine" }, "This foundation doesn't contain that character.")); return; }
   const bb = E.resolvedBox(n, B.glyphs, B), ab = E.resolvedBox(n, A.glyphs, A);
   const ba = B.glyphs.get(n).a, aa = A.glyphs.get(n).a;
-  el.append(h("div", { class: "insp-title" }, h("span", { class: "insp-ch" }, G.ch), h("div", {}, h("b", {}, n), h("div", { class: "fine" }, `U+${G.ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")} · ${style().name}`))));
+  el.append(h("div", { class: "insp-title" }, h("span", { class: "insp-ch" }, G.ch), h("div", {}, h("b", {}, n), h("div", { class: "fine" }, `U+${G.ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")} · ${style().name}${style().glyphs[n] ? " · redrawn" : ""}`))));
+  el.append(h("button", { class: "btn primary wide", onclick: () => openEditor(G.ch) }, style().glyphs[n] ? "Edit your drawing" : isBlank() ? "Draw this letter" : "Edit outline"));
   el.append(h("div", { class: "seg small" }, [["overlay", "Overlay"], ["before", "Before"], ["after", "After"]].map(([m, l]) => h("button", { "aria-pressed": G.mode === m, onclick: () => { G.mode = m; drawInspector(); } }, l))));
   const box = h("div", { class: "insp-svg" }); box.append(glyphSvg(B, A, n)); el.append(box);
   const u = B.k, f = x => Math.round(x / u);
@@ -850,6 +969,17 @@ document.addEventListener("keydown", e => {
 document.addEventListener("keyup", e => { if (e.key === "\\") hold(false); });
 window.addEventListener("resize", () => schedule());
 $("#recipeBtn").onclick = () => { $("#recipeTxt").value = JSON.stringify(recipe(), null, 2); $("#recipeDlg").showModal(); };
+$("#downloadProject").onclick = () => {
+  const r = recipe(), name = (r.familyName || (S.base && S.base.family) || "MRAD project").replace(/[^A-Za-z0-9 ]/g, "").trim() || "MRAD project";
+  const a = h("a", { href: URL.createObjectURL(new Blob([JSON.stringify(r, null, 1)], { type: "application/json" })), download: `${name}.mradtype.json` }); document.body.append(a); a.click(); a.remove();
+  toast("Project file downloaded: keep it as your backup, or share it");
+};
+$("#openProject").onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { S = fromRecipe(JSON.parse(await f.text())); save(); $("#recipeDlg").close(); toast(`Opened ${f.name}`); INFO = null; MODEL = null; FRAME = null; render(); await restoreBase(); }
+  catch (err) { toast("That file isn't an MRAD Type Lab project"); }
+  e.target.value = "";
+};
 $("#dlgX").onclick = () => $("#recipeDlg").close();
 $("#copyRecipe").onclick = async () => { try { await navigator.clipboard.writeText($("#recipeTxt").value); toast("Recipe copied"); } catch (e) { $("#recipeTxt").select(); toast("Select and copy the text"); } };
 $("#loadRecipe").onclick = async () => {

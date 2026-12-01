@@ -83,13 +83,19 @@ def _glyph_json(font, name):
 
 
 def _decompose(font, name):
-    """Turn a transformed composite into a simple glyph (rare: mirrored quotes and the like)."""
-    from fontTools.pens.ttGlyphPen import TTGlyphPen
-    gs = font.getGlyphSet()
-    pen = TTGlyphPen(gs)
-    gs[name].draw(pen)
-    font["glyf"][name] = pen.glyph()
-    font["glyf"][name].recalcBounds(font["glyf"])
+    """Turn a transformed composite (a rotated comma used as a quote, mirrored arrows) into a simple glyph."""
+    glyf = font["glyf"]
+    coords, ends, flags = glyf[name].getCoordinates(glyf)  # resolves components and their transforms
+    g = Glyph()
+    g.numberOfContours = len(ends)
+    g.coordinates = GlyphCoordinates([(round(x), round(y)) for x, y in coords])
+    g.endPtsOfContours = list(ends)
+    g.flags = bytearray(f & 1 for f in flags)
+    from fontTools.ttLib.tables import ttProgram
+    g.program = ttProgram.Program()
+    g.program.fromBytecode(b"")
+    glyf[name] = g
+    g.recalcBounds(glyf)
 
 
 def _kerning(font, names):
@@ -303,11 +309,11 @@ def _decode(body):
     return body if isinstance(body, dict) else json.loads(body)
 
 
-def check_name(recipe, lic, family):
+def check_name(recipe, lic, family, blank=False):
     new_name = (recipe.get("familyName") or "").strip()
     if not new_name or len(new_name) > 40 or not re.match(r"^[A-Za-z0-9 ]+$", new_name):
         raise tl.TypeLabError("Give the family a name: letters, numbers and spaces, up to 40 characters.")
-    if new_name.lower() == family.lower():
+    if not blank and new_name.lower() == family.lower():
         raise tl.TypeLabError("Give it a new name: it can't keep the original font's name.")
     for r in lic["rfn"]:
         if r.lower() in new_name.lower():
@@ -316,7 +322,7 @@ def check_name(recipe, lic, family):
 
 
 def _meta(recipe, src, family):
-    meta = {"family": family, "copyright": src["name"].getDebugName(0) or "", "designer": src["name"].getDebugName(9) or ""}
+    meta = {"family": family, "copyright": (src["name"].getDebugName(0) or "") if src else "", "designer": (src["name"].getDebugName(9) or "") if src else ""}
     m2 = recipe.get("meta") or {}
     by = re.sub(r"[^A-Za-z0-9 ,.'-]", "", str(m2.get("designer", "")))[:60].strip()
     if by:
@@ -327,18 +333,67 @@ def _meta(recipe, src, family):
     return meta, version
 
 
+def _blank_font(out, upm=1000):
+    """A new font from the editor's drawings alone (blank-canvas projects): no foundation involved."""
+    from fontTools.fontBuilder import FontBuilder
+    M = out.get("metrics") or {}
+    asc, desc = int(M.get("ascender", 900)), int(M.get("descender", -250))
+    glyphs = out.get("glyphs") or {}
+    order = [".notdef"] + [n for n in glyphs if n != ".notdef"]
+    fb = FontBuilder(upm, isTTF=True)
+    fb.setupGlyphOrder(order)
+    fb.setupCharacterMap({int(cp): n for cp, n in (out.get("cmap") or {}).items() if n in glyphs})
+    from fontTools.ttLib.tables._g_l_y_f import Glyph as G
+    built = {}
+    for n in order:
+        g = glyphs.get(n) or {"a": upm // 2, "p": [], "e": []}
+        if n == ".notdef" and not g.get("p"):
+            w = upm // 2  # a plain box, as fonts expect
+            g = {"a": w, "p": [50, 0, 1, 50, 700, 1, w - 50, 700, 1, w - 50, 0, 1], "e": [3]}
+        tmp = G()
+        if g.get("p"):
+            tmp.numberOfContours = len(g["e"])
+            tmp.coordinates = GlyphCoordinates([(g["p"][i], g["p"][i + 1]) for i in range(0, len(g["p"]), 3)])
+            tmp.flags = bytearray(g["p"][i + 2] & 1 for i in range(0, len(g["p"]), 3))
+            tmp.endPtsOfContours = list(g["e"])
+            from fontTools.ttLib.tables import ttProgram
+            tmp.program = ttProgram.Program()
+            tmp.program.fromBytecode(b"")
+        else:
+            tmp.numberOfContours = 0
+        built[n] = tmp
+    fb.setupGlyf(built)
+    fb.setupHorizontalMetrics({n: (int(round((glyphs.get(n) or {}).get("a", upm // 2))), 0) for n in order})
+    fb.setupHorizontalHeader(ascent=asc, descent=desc)
+    fb.setupNameTable({"familyName": "Untitled", "styleName": "Regular"})
+    fb.setupOS2(sTypoAscender=asc, sTypoDescender=desc, sTypoLineGap=0, usWinAscent=asc, usWinDescent=-desc,
+                sxHeight=int(M.get("xh", 500)), sCapHeight=int(M.get("cap", 700)), usWeightClass=400, achVendID="NONE")
+    fb.setupPost()
+    from fontTools.misc.timeTools import timestampNow
+    fb.setupHead(unitsPerEm=upm, created=timestampNow(), modified=timestampNow())
+    return fb.font
+
+
 def build_style(req):
-    """One style: the skeleton instance with the engine's outlines written in. Returns the font files as base64."""
+    """One style: the foundation instance (or a new blank font) with the engine's outlines written in. Returns font files as base64."""
     recipe, style, out = req["recipe"], req["style"], req["outlines"]
-    family = recipe["base"]["family"]
-    base, fname, m = tl.base_bytes(family, recipe["base"].get("file"))
-    lic = tl.licence_of(m)
-    new_name = check_name(recipe, lic, family)
-    meta, version = _meta(recipe, tl.open_font(base), family)
+    base_info = recipe.get("base") or {}
+    blank = bool(base_info.get("blank"))
+    family = base_info.get("family", "Untitled")
     skin = recipe.get("skin") or {}
-    font = _prepare(base, skin.get("features") or [], tl.LATIN_EXT, keep_gpos=True)
     axes = {k: float(v) for k, v in (style.get("axes") or {}).items()}
-    font = tl.instantiate(font, axes)
+    if blank:
+        lic = {"kind": "Original", "rfn": [], "text": ""}
+        new_name = check_name(recipe, lic, family, blank=True)
+        meta, version = _meta(recipe, None, family)
+        font = _blank_font(out)
+    else:
+        base, fname, m = tl.base_bytes(family, base_info.get("file"))
+        lic = tl.licence_of(m)
+        new_name = check_name(recipe, lic, family)
+        meta, version = _meta(recipe, tl.open_font(base), family)
+        font = _prepare(base, skin.get("features") or [], tl.LATIN_EXT, keep_gpos=True)
+        font = tl.instantiate(font, axes)
     glyf, hmtx = font["glyf"], font["hmtx"]
     order = set(font.getGlyphOrder())
     glyphs = out.get("glyphs") or {}
@@ -370,7 +425,7 @@ def build_style(req):
     tl.apply_tracking(font, float(style.get("track", 0)) * upm)
     tl.apply_word_space(font, float(style.get("word", 0)) * upm)
     _shape.kerning(font, style.get("kern", 100) or 100)
-    _shape.line_spacing(font, (recipe.get("fam") or {}).get("lineGap"))
+    _shape.line_spacing(font, fam.get("lineGap"))
     _shape.fit_vertical_metrics(font)
     slant = float(style.get("slant", 0) or 0)
     if slant:
@@ -400,15 +455,22 @@ def build_style(req):
 def extras(req):
     """Licence, README, specimen and recipe for the download."""
     recipe = req["recipe"]
-    family = recipe["base"]["family"]
-    base, fname, m = tl.base_bytes(family, recipe["base"].get("file"))
-    lic = tl.licence_of(m)
-    new_name = check_name(recipe, lic, family)
+    base_info = recipe.get("base") or {}
+    family = base_info.get("family", "Untitled")
     built = [(s["ps"], s["style"], base64.b64decode(s["woff2"])) for s in req.get("built", [])]
-    lic_name = "OFL.txt" if lic["kind"] == "OFL" else "LICENSE.txt"
-    header = f"Modifications Copyright 2026 {tl.HOLDER}. Shaped in MRAD Type Lab from {family}.\n\n" if lic["kind"] == "OFL" else ""
+    if base_info.get("blank"):
+        lic = {"kind": "Original", "rfn": [], "text": ""}
+        new_name = check_name(recipe, lic, family, blank=True)
+        lic_name, lic_text = "LICENSE.txt", f"Copyright 2026 {tl.HOLDER}. All rights reserved.\n\nDrawn in MRAD Type Lab from a blank canvas. No third-party font outlines are included.\n"
+    else:
+        base, fname, m = tl.base_bytes(family, base_info.get("file"))
+        lic = tl.licence_of(m)
+        new_name = check_name(recipe, lic, family)
+        lic_name = "OFL.txt" if lic["kind"] == "OFL" else "LICENSE.txt"
+        header = f"Modifications Copyright 2026 {tl.HOLDER}. Shaped in MRAD Type Lab from {family}.\n\n" if lic["kind"] == "OFL" else ""
+        lic_text = header + lic["text"]
     return {"folder": re.sub(r"[^A-Za-z0-9]", "", new_name), "files": {
-        lic_name: header + lic["text"],
+        lic_name: lic_text,
         "recipe.json": json.dumps(recipe, indent=2),
         "README.md": readme(new_name, family, lic, built, recipe, req.get("changes") or []),
         "specimen.html": tl.specimen(new_name, built),
@@ -418,13 +480,16 @@ def extras(req):
 def readme(name, base, lic, built, recipe, changes):
     rows = "\n".join(f"| {s.get('name')} | " + (", ".join(f"{k} {v:g}" for k, v in (s.get('axes') or {}).items()) or "fixed") + " |" for _, s, _ in built)
     ch = "\n".join(f"- {c}" for c in changes) or "- Instanced and renamed, no outline changes."
+    if lic["kind"] == "Original":
+        origin = f"Drawn from a blank canvas in MRAD Type Lab. Copyright 2026 {tl.HOLDER}, all rights reserved (see LICENSE.txt)."
+    else:
+        origin = (f"Built on **{base}**, licensed {lic['kind']}. Every outline started from {base} and was reshaped in the Lab.\n"
+                  f"The family stays under the {lic['kind']} licence (see the licence file): free to use, including for clients,\nbut it can't be sold on its own.")
     return f"""# {name}
 
-Made with MRAD Type Lab (v0.3 beta) by {tl.HOLDER}.
+Made with MRAD Type Lab (v0.4 beta) by {tl.HOLDER}.
 
-Built on **{base}**, licensed {lic['kind']}. Every outline started from {base} and was reshaped in the Lab.
-The family stays under the {lic['kind']} licence (see the licence file): free to use, including for clients,
-but it can't be sold on its own.
+{origin}
 
 ## Styles
 

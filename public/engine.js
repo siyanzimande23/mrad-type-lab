@@ -197,7 +197,7 @@
   /* Shared measurements of a skeleton: stems, counters, zones. */
   function measure(font) {
     if (font._m) return font._m;
-    const M = font.metrics, g = ch => { const n = font.cmap.get(ch.codePointAt(0)); const x = n && font.glyphs.get(n); return isSimple(x) ? x : null; };
+    const M = font.metrics, g = ch => { const n = font.cmap.get(ch.codePointAt(0)); const x = n && font.glyphs.get(n); return isSimple(x) && x.c.length ? x : null; };
     const k = font.k;
     const hscan = (ch, y) => { const x = g(ch); return x ? scan(polysOf(x), "y", y) : []; };
     const vscan = (ch) => { const x = g(ch); if (!x) return []; const b = bbox(x.c); return scan(polysOf(x), "x", b.x0 + b.w / 2); };
@@ -615,6 +615,21 @@
       G.a = Math.max(0, G.a + da); dAdv.set(n, da);
       out.set(n, G);
     }
+    // monospaced foundations stay monospaced: every glyph keeps one shared width, outlines re-centred inside it
+    const mono = monoWidth(font);
+    if (mono) {
+      const target = mono + v(fam, "width") * k;
+      for (const [n, G] of out) {
+        const g0 = font.glyphs.get(n);
+        if (!G.c || !g0 || Math.abs(g0.a - mono) > 1) continue;
+        const b0 = orig.get(n), b1 = G.c.length ? bbox(G.c) : null;
+        if (!b1) { G.a = target; continue; }
+        const want = b0 ? (b0.x0 + b0.w / 2) * (target / mono) : target / 2;
+        const dx = want - (b1.x0 + b1.w / 2);
+        mapPts(G, (x, y) => [x + dx, y]);
+        dAdv.set(n, target - g0.a); G.a = target;
+      }
+    }
     // composites (accented letters) follow their base letters
     for (const n of names) {
       const g0 = font.glyphs.get(n); if (!g0 || !g0.k) continue;
@@ -643,7 +658,7 @@
     }
     // spacing: scale the drawn sidebearings
     const sb = v(st, "sb", 100) / 100;
-    if (Math.abs(sb - 1) > 1e-3) {
+    if (Math.abs(sb - 1) > 1e-3 && !mono) {
       const shift = new Map();
       for (const [n, G] of out) {
         const b = resolvedBox(n, out, font); if (!b || !G.a) continue;
@@ -659,8 +674,176 @@
       }
     }
     const metrics = { ...font.metrics, xh: M.xh + v(fam, "xh") * k, cap: M.cap + v(fam, "cap") * k, asc: M.asc + (v(fam, "xh") + v(fam, "asc")) * k, desc: M.desc - v(fam, "desc") * k, fig: M.fig + v(fam, "fig") * k };
-    return { ...font, glyphs: new Map([...font.glyphs, ...out]), slits, report, metrics, _m: null, base: font };
+    return { ...font, glyphs: new Map([...font.glyphs, ...out]), slits, report, metrics, _m: null, _mono: null, base: font };
   }
+
+  /* The shared advance if this is a monospaced font (most letters and figures share one width), else 0 */
+  function monoWidth(font) {
+    if (font._mono != null) return font._mono;
+    const counts = new Map(); let n = 0;
+    for (const [cp, name] of font.cmap) {
+      if (!((cp >= 0x41 && cp <= 0x5A) || (cp >= 0x61 && cp <= 0x7A) || (cp >= 0x30 && cp <= 0x39))) continue;
+      const g = font.glyphs.get(name); if (!g) continue;
+      const a = Math.round(g.a); counts.set(a, (counts.get(a) || 0) + 1); n++;
+    }
+    let best = 0, cnt = 0; for (const [a, c] of counts) if (c > cnt) { best = a; cnt = c; }
+    font._mono = n > 20 && cnt / n > 0.9 ? best : 0;
+    return font._mono;
+  }
+
+
+  /* ---------- drawings: the editor works in cubic Béziers (like Glyphs and Figma); fonts here use quadratics ---------- */
+  // editor point: {x, y, on: true|false, smooth: bool}. Off-curve points come in pairs between on-curve points.
+  function quadToCubic(contours) {
+    return contours.map(ct => {
+      const n = ct.length; if (!n) return [];
+      // make implied on-curve points explicit
+      const pts = [];
+      for (let i = 0; i < n; i++) {
+        const p = ct[i], q = ct[(i + 1) % n];
+        pts.push(p);
+        if (!p[2] && !q[2]) pts.push([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, 1, true]);
+      }
+      let s = pts.findIndex(p => p[2]); if (s < 0) return [];
+      const P = i => pts[(s + i) % pts.length], m = pts.length, out = [];
+      for (let i = 0; i < m; i++) {
+        const p = P(i);
+        if (!p[2]) continue;
+        out.push({ x: p[0], y: p[1], on: true, smooth: !!p[3] });
+        const q = P(i + 1);
+        if (!q[2]) { const e = P(i + 2); out.push({ x: p[0] + 2 / 3 * (q[0] - p[0]), y: p[1] + 2 / 3 * (q[1] - p[1]), on: false }, { x: e[0] + 2 / 3 * (q[0] - e[0]), y: e[1] + 2 / 3 * (q[1] - e[1]), on: false }); }
+      }
+      // mark smooth points where the handles on both sides line up
+      out.forEach((p, i) => {
+        if (!p.on || p.smooth) return;
+        const a = out[(i - 1 + out.length) % out.length], b = out[(i + 1) % out.length];
+        const v1 = unit(p.x - a.x, p.y - a.y), v2 = unit(b.x - p.x, b.y - p.y);
+        if (v1[0] * v2[0] + v1[1] * v2[1] > 0.985) p.smooth = true;
+      });
+      return out;
+    });
+  }
+  /* cubic segments to quadratic: split each cubic until one quadratic fits within tol units (a light cu2qu) */
+  function cubicToQuad(contours, tol = 1) {
+    const out = [];
+    for (const ct of contours) {
+      const n = ct.length; if (n < 2) continue;
+      const s = ct.findIndex(p => p.on); if (s < 0) continue;
+      const P = i => ct[(s + i) % n], q = [];
+      let i = 0;
+      while (i < n) {
+        const a = P(i); q.push([a.x, a.y, 1]);
+        const b = P(i + 1);
+        if (b.on || i + 1 >= n + 0) { if (b.on) { i++; continue; } }
+        if (!b.on) {
+          const c = P(i + 2), d = P(i + 3);
+          if (!c || c.on) { // a single off-curve: already quadratic
+            q.push([b.x, b.y, 0]); i += 2; continue;
+          }
+          const k = quadPieces(a, b, c, d, tol);
+          for (let j = 0; j < k; j++) {
+            const t0 = j / k, t1 = (j + 1) / k;
+            const [p0, c1, c2, p3] = cubicPart(a, b, c, d, t0, t1);
+            const qx = (3 * (c1[0] + c2[0]) - p0[0] - p3[0]) / 4, qy = (3 * (c1[1] + c2[1]) - p0[1] - p3[1]) / 4;
+            q.push([qx, qy, 0]);
+            if (j < k - 1) q.push([p3[0], p3[1], 1]);
+          }
+          i += 3;
+        } else i++;
+      }
+      // the loop re-adds the start point at the end: drop it
+      if (q.length > 1 && q[q.length - 1][2] && q[q.length - 1][0] === q[0][0] && q[q.length - 1][1] === q[0][1]) q.pop();
+      out.push(q);
+    }
+    return fixDirection(out);
+  }
+  /* the fewest quadratic pieces that stay within tol of the cubic, measured, not estimated */
+  function quadPieces(a, b, c, d, tol) {
+    const at = (t) => { const u = 1 - t; return [u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y]; };
+    for (let k = 1; k < 16; k++) {
+      let ok = true;
+      for (let j = 0; j < k && ok; j++) {
+        const t0 = j / k, t1 = (j + 1) / k, [p0, c1, c2, p3] = cubicPart(a, b, c, d, t0, t1);
+        const q = [(3 * (c1[0] + c2[0]) - p0[0] - p3[0]) / 4, (3 * (c1[1] + c2[1]) - p0[1] - p3[1]) / 4];
+        for (let r = 1; r < 8 && ok; r++) {
+          const t = r / 8, u = 1 - t, qx = u * u * p0[0] + 2 * u * t * q[0] + t * t * p3[0], qy = u * u * p0[1] + 2 * u * t * q[1] + t * t * p3[1];
+          const cp = at(t0 + (t1 - t0) * t);
+          if (hypot(qx - cp[0], qy - cp[1]) > tol) ok = false;
+        }
+      }
+      if (ok) return k;
+    }
+    return 16;
+  }
+  function cubicPart(a, b, c, d, t0, t1) {
+    const at = t => { const u = 1 - t; return [u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y]; };
+    const dt = t => { const u = 1 - t; return [3 * u * u * (b.x - a.x) + 6 * u * t * (c.x - b.x) + 3 * t * t * (d.x - c.x), 3 * u * u * (b.y - a.y) + 6 * u * t * (c.y - b.y) + 3 * t * t * (d.y - c.y)]; };
+    const p0 = at(t0), p3 = at(t1), d0 = dt(t0), d1 = dt(t1), h = (t1 - t0) / 3;
+    return [p0, [p0[0] + d0[0] * h, p0[1] + d0[1] * h], [p3[0] - d1[0] * h, p3[1] - d1[1] * h], p3];
+  }
+  /* outer contours clockwise, counters anticlockwise (TrueType), whatever order they were drawn in */
+  function fixDirection(contours) {
+    const polys = contours.map(ct => flatten(ct, 4));
+    const inside = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+    return contours.map((ct, i) => {
+      if (polys[i].length < 3) return ct;
+      const depth = polys.reduce((d, poly, j) => d + (j !== i && poly.length > 2 && inside(polys[i][0], poly) ? 1 : 0), 0);
+      const cw = area(polys[i]) < 0, wantCw = depth % 2 === 0;
+      return cw === wantCw ? ct : ct.slice().reverse();
+    });
+  }
+
+  /* Fewer, cleaner points for editing: merge neighbouring cubic segments where one curve fits within tol units.
+     Points at extremes (horizontal or vertical tangents) and corners stay, the way type designers place them. */
+  function simplifyCubic(contours, tol = 2) {
+    const cub = (a, b, c, d, t) => { const u = 1 - t; return [u * u * u * a.x + 3 * u * u * t * b.x + 3 * u * t * t * c.x + t * t * t * d.x, u * u * u * a.y + 3 * u * u * t * b.y + 3 * u * t * t * c.y + t * t * t * d.y]; };
+    // error of a candidate curve against the original outline's sample points
+    const err = (a, b, c, d, samples, cap) => {
+      const curve = []; for (let r = 0; r <= 48; r++) curve.push(cub(a, b, c, d, r / 48));
+      let worst = 0;
+      for (const p of samples) { let best = Infinity; for (const m of curve) { const dd = (m[0] - p[0]) ** 2 + (m[1] - p[1]) ** 2; if (dd < best) best = dd; } worst = Math.max(worst, best); if (worst > cap * cap) return Infinity; }
+      return Math.sqrt(worst);
+    };
+    return contours.map(ct => {
+      const n = ct.length; const s0 = ct.findIndex(p => p.on); if (s0 < 0) return ct;
+      const pts = []; for (let i = 0; i < n; i++) pts.push(ct[(s0 + i) % n]);
+      const segs = []; let i = 0;
+      while (i < n) {
+        const a = pts[i], b = pts[(i + 1) % n];
+        if (b.on) { segs.push({ a, b: null, c: null, samples: [] }); i += 1; continue; }
+        const c = pts[(i + 2) % n], d = pts[(i + 3) % n], samples = [];
+        for (let q = 1; q < 8; q++) samples.push(cub(a, b, c, d, q / 8));
+        segs.push({ a, b, c, samples }); i += 3;
+      }
+      let changed = true;
+      while (changed) {
+        changed = false;
+        for (let k = 0; k < segs.length && segs.length > 2; k++) {
+          const S1 = segs[k], S2 = segs[(k + 1) % segs.length], g = segs[(k + 2) % segs.length].a;
+          if (!S1.b || !S2.b || !S2.a.smooth) continue;
+          const a = S1.a, b = S1.b, c = S1.c, d = S2.a, e = S2.b, f = S2.c;
+          const tx = e.x - c.x, ty = e.y - c.y, tl = hypot(tx, ty) || 1;
+          if (Math.abs(tx / tl) < 0.08 || Math.abs(ty / tl) < 0.08) continue; // keep extremes
+          const samples = S1.samples.concat([[d.x, d.y]], S2.samples);
+          // the handles keep their directions; search the handle lengths that fit best
+          const u1 = [b.x - a.x, b.y - a.y], u2 = [f.x - g.x, f.y - g.y];
+          let best = null;
+          for (const t of [0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]) for (const sk of [0.85, 1, 1.15]) {
+            const nb = { x: a.x + u1[0] / t * sk, y: a.y + u1[1] / t * sk }, nf = { x: g.x + u2[0] / (1 - t) * sk, y: g.y + u2[1] / (1 - t) * sk };
+            const ee = err(a, nb, nf, g, samples, best ? best.e : tol);
+            if (ee <= tol && (!best || ee < best.e)) best = { e: ee, nb, nf };
+          }
+          if (!best) continue;
+          segs[k] = { a, b: { ...best.nb, on: false }, c: { ...best.nf, on: false }, samples };
+          segs.splice((k + 1) % segs.length, 1); changed = true; break;
+        }
+      }
+      const out = [];
+      for (const sg of segs) { out.push({ x: Math.round(sg.a.x), y: Math.round(sg.a.y), on: true, smooth: !!sg.a.smooth }); if (sg.b) out.push({ x: Math.round(sg.b.x), y: Math.round(sg.b.y), on: false }, { x: Math.round(sg.c.x), y: Math.round(sg.c.y), on: false }); }
+      return out;
+    });
+  }
+  function drawingBox(contours) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const ct of contours) for (const p of ct) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; } return x0 === Infinity ? null : { x0, y0, x1, y1 }; }
 
   function resolve(name, glyphs, font, dx = 0, dy = 0, depth = 0, acc = []) {
     const g = glyphs.get(name) || (font && font.glyphs.get(name));
@@ -697,6 +880,7 @@
   }
   function pointCount(name, font) { return resolve(name, font.glyphs, font).reduce((s, c) => s + c.length, 0); }
 
-  const API = { fromJSON, pack, atLocation, apply, measure, pathD, resolvedBox, pointCount, scan, flatten, bbox, normLoc };
+  function contoursOf(name, font) { return resolve(name, font.glyphs, font).map(ct => ct.map(q => q.slice())); }
+  const API = { simplifyCubic, contoursOf, fromJSON, pack, atLocation, apply, measure, pathD, resolvedBox, pointCount, scan, flatten, bbox, normLoc, monoWidth, quadToCubic, cubicToQuad, fixDirection, drawingBox };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.TLEngine = API;
 })(typeof self !== "undefined" ? self : this);
