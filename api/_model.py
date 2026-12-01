@@ -374,6 +374,98 @@ def _blank_font(out, upm=1000):
     return fb.font
 
 
+LIG_NAME = re.compile(r"^[A-Za-z_.][A-Za-z0-9_.]{0,62}$")
+
+
+def _add_ligatures(font, ligs, glyphs):
+    """Ligature glyphs drawn in the editor: add any that are new to the font, then a substitution (liga: always on,
+    dlig: optional) merged into the font's own GSUB, so apps swap them in when those letters are typed."""
+    glyf, hmtx = font["glyf"], font["hmtx"]
+    rules = {"liga": [], "dlig": []}
+    for lg in ligs:
+        name, comps, feat = lg.get("name"), list(lg.get("comps") or []), lg.get("feat")
+        order = font.getGlyphOrder()
+        if not name or not LIG_NAME.match(name) or name not in glyphs or len(comps) < 2 or not all(c in order for c in comps):
+            continue
+        if name not in order:
+            gj = glyphs[name]
+            new_order = order + [name]
+            font.setGlyphOrder(new_order)
+            glyf.glyphOrder = new_order
+            _set_simple(glyf, name, gj.get("p") or [], gj.get("e") or [])
+            hmtx[name] = (max(0, int(round(gj["a"]))), 0)
+            font.getReverseGlyphMap(rebuild=True)
+        rules["dlig" if feat == "dlig" else "liga"].append((comps, name))
+    if not any(rules.values()):
+        return
+    for t in ("hdmx", "LTSH", "VDMX"):  # per-glyph tables that would no longer match the glyph count
+        if t in font:
+            del font[t]
+    if "GDEF" in font and getattr(font["GDEF"].table, "GlyphClassDef", None) is not None:
+        cd = font["GDEF"].table.GlyphClassDef.classDefs
+        for rows in rules.values():
+            for _, name in rows:
+                cd[name] = 2  # ligature
+    if "GSUB" not in font:
+        from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+        fea = "languagesystem DFLT dflt;\nlanguagesystem latn dflt;\n"
+        for tag, rows in rules.items():
+            if rows:
+                rows = sorted(rows, key=lambda r: -len(r[0]))
+                fea += f"feature {tag} {{\n" + "".join(f"    sub {' '.join(c)} by {n};\n" for c, n in rows) + f"}} {tag};\n"
+        addOpenTypeFeaturesFromString(font, fea)
+        return
+    from fontTools.ttLib.tables import otTables as ot
+    t = font["GSUB"].table
+    if t.LookupList is None:
+        t.LookupList = ot.LookupList(); t.LookupList.Lookup = []
+    if t.FeatureList is None:
+        t.FeatureList = ot.FeatureList(); t.FeatureList.FeatureRecord = []
+    if t.ScriptList is None or not t.ScriptList.ScriptRecord:
+        t.ScriptList = ot.ScriptList(); sr = ot.ScriptRecord(); sr.ScriptTag = "DFLT"; sr.Script = ot.Script()
+        sr.Script.DefaultLangSys = ot.LangSys(); sr.Script.DefaultLangSys.ReqFeatureIndex = 0xFFFF; sr.Script.DefaultLangSys.FeatureIndex = []
+        sr.Script.LangSysRecord = []; t.ScriptList.ScriptRecord = [sr]
+    new_feats = []
+    for tag, rows in rules.items():
+        if not rows:
+            continue
+        st = ot.LigatureSubst()
+        st.ligatures = {}
+        for comps, name in sorted(rows, key=lambda r: -len(r[0])):  # longest first
+            lig = ot.Ligature(); lig.LigGlyph = name; lig.Component = comps[1:]; lig.CompCount = len(comps)
+            st.ligatures.setdefault(comps[0], []).append(lig)
+        lk = ot.Lookup(); lk.LookupType = 4; lk.LookupFlag = 0; lk.SubTable = [st]; lk.SubTableCount = 1
+        t.LookupList.Lookup.append(lk); t.LookupList.LookupCount = len(t.LookupList.Lookup)
+        li = len(t.LookupList.Lookup) - 1
+        # shapers read only the first feature of each tag in a language system, so join the font's own liga/dlig when it has one
+        existing = [fr for fr in t.FeatureList.FeatureRecord if fr.FeatureTag == tag]
+        if existing:
+            for fr in existing:
+                fr.Feature.LookupListIndex = list(fr.Feature.LookupListIndex) + [li]; fr.Feature.LookupCount = len(fr.Feature.LookupListIndex)
+            continue
+        fr = ot.FeatureRecord(); fr.FeatureTag = tag; fr.Feature = ot.Feature(); fr.Feature.FeatureParams = None
+        fr.Feature.LookupListIndex = [li]; fr.Feature.LookupCount = 1
+        new_feats.append(fr)
+    if not new_feats:
+        return
+    recs = t.FeatureList.FeatureRecord
+    old = list(range(len(recs)))
+    allrecs = [(r, i) for r, i in zip(recs, old)] + [(r, None) for r in new_feats]
+    allrecs.sort(key=lambda ri: ri[0].FeatureTag)  # feature records stay in tag order
+    remap = {i: k for k, (r, i) in enumerate(allrecs) if i is not None}
+    added = [k for k, (r, i) in enumerate(allrecs) if i is None]
+    t.FeatureList.FeatureRecord = [r for r, _ in allrecs]; t.FeatureList.FeatureCount = len(allrecs)
+    for sr in t.ScriptList.ScriptRecord:
+        systems = [sr.Script.DefaultLangSys] + [r.LangSys for r in (sr.Script.LangSysRecord or [])]
+        for ls in systems:
+            if ls is None:
+                continue
+            ls.FeatureIndex = sorted([remap[i] for i in ls.FeatureIndex] + added)
+            ls.FeatureCount = len(ls.FeatureIndex)
+            if getattr(ls, "ReqFeatureIndex", 0xFFFF) != 0xFFFF:
+                ls.ReqFeatureIndex = remap.get(ls.ReqFeatureIndex, 0xFFFF)
+
+
 def build_style(req):
     """One style: the foundation instance (or a new blank font) with the engine's outlines written in. Returns font files as base64."""
     recipe, style, out = req["recipe"], req["style"], req["outlines"]
@@ -405,6 +497,7 @@ def build_style(req):
         else:
             _set_simple(glyf, name, gj.get("p") or [], gj.get("e") or [])
         hmtx[name] = (max(0, int(round(gj["a"]))), 0)
+    _add_ligatures(font, out.get("ligatures") or [], glyphs)
     for name in font.getGlyphOrder():
         glyf[name].recalcBounds(glyf)
     _clean(font)

@@ -122,10 +122,10 @@ const newStyle = (name = "Regular") => ({ name, axes: {}, track: 0, word: 0, vx:
 const blank = () => ({
   v: 3, step: "foundation", base: null,
   fam: { xh: 0, cap: 0, asc: 0, desc: 0, fig: 0, width: 0, lineGap: null },
-  styles: [], active: 0, kern: [],
+  styles: [], active: 0, kern: [], ligs: [],
   skin: { corner: 0, inner: 0, trapDepth: 0, trapSize: 24, termAngle: 0, stencil: 0, barCap: 0, barLow: 0, barTilt: 0, dotShape: "drawn", dotSize: 100, features: [] },
   exp: { familyName: "", formats: ["otf", "ttf", "woff2", "ufo"], designer: "", version: "0.100" },
-  ui: { cat: "All", q: "", variableOnly: true, sort: "popular", view: "alphabet", sample: "", open: { prop: true, drawings: true, axes: true, weight: true, construction: true, spacing: true, kerning: true, terminals: true, character: true, name: true } },
+  ui: { cat: "All", q: "", variableOnly: true, sort: "popular", view: "alphabet", sample: "", open: { prop: true, drawings: true, axes: true, weight: true, construction: true, spacing: true, kerning: true, terminals: true, character: true, ligs: true, name: true } },
 });
 function migrate(s) {
   const b = blank();
@@ -134,6 +134,7 @@ function migrate(s) {
   out.styles = (s.styles || []).map(x => { const n = { ...newStyle(x.name), ...x }; if (x.tension && !x.square) n.square = Math.round(x.tension * 200); delete n.tension; return n; });
   if (out.ui.view === "letters") out.ui.view = "alphabet";
   out.kern = Array.isArray(s.kern) ? s.kern.filter(p => p && p.l && p.r) : [];
+  out.ligs = Array.isArray(s.ligs) ? s.ligs.filter(l => l && l.seq && l.name) : [];
   out.step = { skeleton: s.base ? "blueprint" : "foundation", body: "construction", skin: "character" }[out.step] || out.step;
   return out;
 }
@@ -254,9 +255,50 @@ const quadCache = new WeakMap();
 function quadOf(d) { let q = quadCache.get(d); if (!q) { q = E.cubicToQuad(d.c, 0.75); quadCache.set(d, q); } return q; }
 function withDrawings(font, drawings) {
   const names = Object.keys(drawings || {}); if (!names.length) return font;
-  const glyphs = new Map(font.glyphs);
-  for (const n of names) if (glyphs.has(n)) glyphs.set(n, { a: drawings[n].a, c: quadOf(drawings[n]) });
-  return { ...font, glyphs, _m: null };
+  const glyphs = new Map(font.glyphs), cls = { ...font.cls }, ligs = new Map((S.ligs || []).map(l => [l.name, l]));
+  for (const n of names) {
+    if (glyphs.has(n)) glyphs.set(n, { a: drawings[n].a, c: quadOf(drawings[n]) });
+    else if (ligs.has(n) && drawings[n].c.length) { // a ligature: a new glyph, shaped like its first letter's kind (lowercase, capital…)
+      glyphs.set(n, { a: drawings[n].a, c: quadOf(drawings[n]) });
+      const first = font.cmap.get(ligs.get(n).seq.codePointAt(0)); cls[n] = cls[n] || font.cls[first] || "o";
+    }
+  }
+  return { ...font, glyphs, cls, _m: null };
+}
+
+/* ---------- ligatures: letter sequences replaced by one drawn glyph, for flowing joins and swashes ---------- */
+const ligBySeq = seq => (S.ligs || []).find(l => l.seq === seq);
+function ligNameFor(seq, font) {
+  const parts = [...seq].map(ch => font.cmap.get(ch.codePointAt(0)));
+  return parts.every(Boolean) ? parts.join("_") : null;
+}
+function addLig(seq, feat) {
+  seq = (seq || "").trim();
+  if ([...seq].length < 2 || [...seq].length > 6 || /\s/.test(seq)) { toast("Type 2 to 6 letters, with no spaces, e.g. ct or Th"); return; }
+  if (ligBySeq(seq)) { openEditor(seq); return; }
+  const name = ligNameFor(seq, MODEL);
+  if (!name) { toast("One of those characters isn't in this font yet"); return; }
+  S.ligs = [...(S.ligs || []), { seq, name, feat: feat || "liga" }]; save(); renderPanel();
+  openEditor(seq);
+}
+function removeLig(seq) {
+  const l = ligBySeq(seq); if (!l) return;
+  if (!confirm(`Remove the ${seq} ligature and its drawings in every style?`)) return;
+  S.ligs = S.ligs.filter(x => x !== l); for (const st of S.styles) if (st.glyphs) delete st.glyphs[l.name];
+  save(); renderPanel(); changed();
+}
+// the letters of a ligature, set side by side, as a starting drawing
+function composeLig(l, found, st) {
+  const editable = n => E.simplifyCubic(E.quadToCubic(E.contoursOf(n, found)), found.upm / 500);
+  let x = 0; const c = [];
+  for (const ch of l.seq) {
+    const n = found.cmap.get(ch.codePointAt(0)); if (!n) continue;
+    const d = (st.glyphs && st.glyphs[n]) || drawingsFor(st)[n] || (found.glyphs.has(n) ? { a: found.glyphs.get(n).a, c: isBlank() ? [] : editable(n) } : null);
+    if (!d) continue;
+    for (const ct of d.c) c.push(ct.map(p => ({ ...p, x: p.x + x })));
+    x += d.a;
+  }
+  return { a: Math.round(x), c };
 }
 function baseFont() {
   const s = style();
@@ -412,6 +454,11 @@ function ufoFiles(dir, R, inst, s, family) {
     [`${dir}/glyphs/contents.plist`, enc(plist(contents))],
     [`${dir}/kerning.plist`, enc(plist(kern))],
     [`${dir}/lib.plist`, enc(plist({ "public.glyphOrder": order }))]);
+  const ligs = (S.ligs || []).filter(l => R.glyphs.has(l.name)).map(l => ({ ...l, comps: [...l.seq].map(ch => inst.cmap.get(ch.codePointAt(0))) })).filter(l => l.comps.every(Boolean));
+  if (ligs.length) {
+    const fea = ["liga", "dlig"].map(t => { const rows = ligs.filter(l => (l.feat === "dlig" ? "dlig" : "liga") === t).sort((a, b) => b.comps.length - a.comps.length); return rows.length ? `feature ${t} {\n${rows.map(l => `    sub ${l.comps.join(" ")} by ${l.name};`).join("\n")}\n} ${t};\n` : ""; }).join("");
+    files.push([`${dir}/features.fea`, enc(fea)]);
+  }
   return files;
 }
 function designspace(family, entries) {
@@ -782,7 +829,28 @@ function panelSkin(p) {
     h("div", { class: "ctl" }, h("div", { class: "top-line" }, h("span", { class: "lbl" }, "Figure style", h("span", { class: "term" }, "numerals"), tag("outline"))),
       figs.length ? chipset(figs) : h("p", { class: "hint" }, "No figure options in this foundation."), h("button", { class: "btn ghost sm", onclick: () => { S.ui.view = "numerals"; save(); renderViews(); schedule(); } }, "Show Numerals & Symbols")),
     locked(LOCKED.glyphs)));
+  p.append(panelLigs());
   p.append(h("button", { class: "btn sm next", onclick: () => go("export") }, "Next: Export"));
+}
+SECTIONS.ligs = ["Ligatures & flow", "Where letters meet, they can flow into each other: a joined ct, a swashed Th, an AL that shares a stroke. Draw the joined form once; apps swap it in whenever someone types those letters."];
+function panelLigs() {
+  const inp = h("input", { class: "input", placeholder: "Letters, e.g. ct, Th, AL", maxlength: 6, "aria-label": "Ligature letters" });
+  const feat = h("select", { class: "input sel-sm", "aria-label": "When it's used", title: "Always on: apps use it automatically. Optional: only when someone turns on discretionary ligatures." }, h("option", { value: "liga" }, "Always on"), h("option", { value: "dlig" }, "Optional"));
+  const go2 = () => addLig(inp.value, feat.value);
+  inp.onkeydown = e => { if (e.key === "Enter") go2(); };
+  const list = (S.ligs || []).map(l => {
+    const drawn = S.styles.filter(st => st.glyphs && st.glyphs[l.name] && st.glyphs[l.name].c.length).map(st => st.name);
+    return h("li", { class: "lig-row" },
+      h("span", { class: "lig-seq" }, l.seq),
+      h("span", { class: "fine" }, `${l.feat === "dlig" ? "Optional" : "Always on"} · ${drawn.length ? `drawn in ${drawn.join(", ")}` : "not drawn yet"}`),
+      h("button", { class: "btn ghost sm", onclick: () => openEditor(l.seq) }, drawn.length ? "Edit" : "Draw"),
+      h("button", { class: "btn ghost sm", onclick: () => { l.feat = l.feat === "dlig" ? "liga" : "dlig"; save(); renderPanel(); }, title: "Switch between always on and optional" }, l.feat === "dlig" ? "Make always on" : "Make optional"),
+      h("button", { class: "link", onclick: () => removeLig(l.seq) }, "Remove"));
+  });
+  return section("ligs", { tags: ["glyph"] },
+    h("div", { class: "row lig-new" }, inp, feat, h("button", { class: "btn sm", onclick: go2 }, "Create")),
+    list.length ? h("ul", { class: "lig-list" }, list) : h("p", { class: "hint" }, "No ligatures yet. Classic ones: ct, st, fi, fl, ff, Th. For display faces, try pairs that share a stroke, like LA, AV or NE."),
+    h("div", { class: "why" }, "The editor opens with the letters side by side: join them with the Pen or Brush, add a swash with Detail, then preview them in Words. A ligature drawn in one style only is exported in that style only."));
 }
 
 /* ---------- 04 Export ---------- */
@@ -867,6 +935,8 @@ async function doBuild(btn) {
       const glyphs = {}; for (const [n, g] of R.glyphs) glyphs[n] = E.pack(g);
       setStatus(`${s.name}: compiling TTF, OTF and WOFF2…`);
       const outlines = { glyphs, slits: R.slits };
+      const ligs = (S.ligs || []).filter(l => R.glyphs.has(l.name)).map(l => ({ name: l.name, feat: l.feat === "dlig" ? "dlig" : "liga", comps: [...l.seq].map(ch => inst.cmap.get(ch.codePointAt(0))) })).filter(l => l.comps.every(n => n && R.glyphs.has(n)));
+      if (ligs.length) outlines.ligatures = ligs;
       if (isBlank()) { outlines.cmap = Object.fromEntries([...MODEL.cmap].map(([cp, n]) => [cp, n])); outlines.metrics = R.metrics; }
       const res = await (await postBig("/api/buildstyle", { recipe: rec, style: s, outlines })).json();
       for (const [path, b64] of Object.entries(res.files)) if (!path.startsWith("WOFF2/") || res.keepWoff2) files.push([path, b64ToBytes(b64)]);
@@ -903,11 +973,11 @@ function zipFiles(entries) {
   return new Blob([...parts, ...central, end], { type: "application/zip" });
 }
 function recipe() {
-  return { tool: "MRAD Type Lab", version: "0.4", base: S.base, fam: S.fam, styles: S.styles, kern: S.kern, skin: S.skin, familyName: S.exp.familyName.trim(), formats: S.exp.formats, meta: { designer: S.exp.designer.trim(), version: S.exp.version } };
+  return { tool: "MRAD Type Lab", version: "0.4", base: S.base, fam: S.fam, styles: S.styles, kern: S.kern, ligs: S.ligs, skin: S.skin, familyName: S.exp.familyName.trim(), formats: S.exp.formats, meta: { designer: S.exp.designer.trim(), version: S.exp.version } };
 }
 function fromRecipe(r) {
   if (!r?.base?.family) throw new Error("bad");
-  return migrate({ v: 3, step: "construction", base: r.base, fam: r.fam, styles: r.styles || [], kern: r.kern || [], active: 0, skin: r.skin, exp: { familyName: r.familyName || "", formats: r.formats, designer: r.meta?.designer || "", version: r.meta?.version || "0.100" }, ui: S.ui });
+  return migrate({ v: 3, step: "construction", base: r.base, fam: r.fam, styles: r.styles || [], kern: r.kern || [], ligs: r.ligs || [], active: 0, skin: r.skin, exp: { familyName: r.familyName || "", formats: r.formats, designer: r.meta?.designer || "", version: r.meta?.version || "0.100" }, ui: S.ui });
 }
 
 /* ---------- drawing: every view is the engine's outlines, as SVG ---------- */
@@ -941,6 +1011,7 @@ function frame() {
   const text = viewText() + (G.ch || "");
   const names = new Set(); for (const ch of text) { const n = base.cmap.get(ch.codePointAt(0)); if (n) names.add(n); }
   const sp = base.cmap.get(32); if (sp) names.add(sp);
+  for (const l of S.ligs || []) if (base.glyphs.has(l.name)) names.add(l.name);
   const out = E.apply(base, { fam: S.fam, style: style(), skin: S.skin }, { names: [...names] });
   const first = !FRAME;
   const sig = r => r ? Object.entries(r).map(([k2, n]) => `${k2}:${n > 0}`).join() : "";
@@ -954,8 +1025,11 @@ function frame() {
 function layout(font, text, s) {
   const st = s || style(), upm = font.upm, track = (st.track || 0) * upm, word = (st.word || 0) * upm, kf = (st.kern ?? 100) / 100;
   const items = [], X = extraKern(font); let x = 0, prev = null;
-  for (const ch of text) {
-    const n = font.cmap.get(ch.codePointAt(0)); if (!n) { prev = null; continue; }
+  const ligs = (S.ligs || []).filter(l => font.glyphs.has(l.name)).sort((a, b) => b.seq.length - a.seq.length), chars = [...text];
+  for (let ci = 0; ci < chars.length; ci++) {
+    let ch = chars[ci], n = null;
+    for (const l of ligs) { const k = [...l.seq].length; if (chars.slice(ci, ci + k).join("") === l.seq) { ch = l.seq; n = l.name; ci += k - 1; break; } }
+    n = n || font.cmap.get(ch.codePointAt(0)); if (!n) { prev = null; continue; }
     const g = font.glyphs.get(n); if (!g) continue;
     if (prev && font.kern[prev]) x += (font.kern[prev][n] || 0) * kf;
     if (prev && X.size) x += X.get(prev + "\u0000" + n) || 0;
@@ -1061,6 +1135,8 @@ function setStatus(msg, err) {
 let ED = null;
 function openEditor(ch) {
   if (!MODEL || !FRAME) return;
+  const lig = ligBySeq(ch);
+  if (lig) return openLigEditor(lig);
   const name = FRAME.foundation.cmap.get(ch.codePointAt(0));
   if (!name) { toast("This font has no glyph for that character"); return; }
   if (ED) ED.close();
@@ -1083,11 +1159,29 @@ function openEditor(ch) {
   ED.ch = ch; ED.preview = true;
   schedule();
 }
+function openLigEditor(l) {
+  if (ED) ED.close();
+  const st = style(), found = FRAME.foundation, M = found.metrics;
+  const start = () => composeLig(l, found, st);
+  const current = st.glyphs[l.name] || drawingsFor(st)[l.name] || start();
+  const ghostD = start(), ghost = isBlank() ? null : E.cubicToQuad(ghostD.c, 1);
+  const fromStyles = S.styles.filter(x => x !== st && x.glyphs && x.glyphs[l.name]).map(x => ({ id: `style:${x.name}`, label: `${l.seq} in ${x.name}`, get: () => JSON.parse(JSON.stringify(x.glyphs[l.name])) }));
+  ED = TLEditor.open({
+    host: $(".stage-body"), name: `${l.name} · ligature (${l.feat === "dlig" ? "optional" : "always on"})`, ch: l.seq, drawing: current, ghost,
+    metrics: { xh: M.xh, cap: M.cap, asc: M.asc, desc: M.desc, upm: found.upm },
+    starters: [{ id: "letters", label: `The letters ${l.seq} side by side`, get: start }, ...fromStyles],
+    onChange: d => { style().glyphs[l.name] = d; saveSoon(); schedule(); },
+    onRevert: () => { delete style().glyphs[l.name]; saveSoon(); schedule(); return start(); },
+    onClose: () => { ED = null; save(); renderPanel(); schedule(); },
+  });
+  ED.ch = l.seq; ED.preview = true;
+  schedule();
+}
 function drawEditorPreview() {
   const el = ED.previewEl; if (!el || !FRAME) return;
   el.innerHTML = "";
   const c = ED.ch, F = FRAME.out;
-  const words = /[a-z]/.test(c) ? `n${c}n o${c}o ${c}` : /[A-Z]/.test(c) ? `H${c}H O${c}O ${c}` : `0${c}1 ${c}`;
+  const words = [...c].length > 1 ? `${c} n${c}n H${c}H` : /[a-z]/.test(c) ? `n${c}n o${c}o ${c}` : /[A-Z]/.test(c) ? `H${c}H O${c}O ${c}` : `0${c}1 ${c}`;
   el.append(lineSvg(F, words, 64), lineSvg(F, S.ui.sample || "Hamburgefonstiv", 30));
 }
 
@@ -1107,6 +1201,13 @@ function navGlyph(dir) { const i = GLYPHS.indexOf(G.ch); G.ch = GLYPHS[(i + dir 
 function drawInspector() {
   const el = $("#inspector"); if (!FRAME || el.hidden) return;
   el.innerHTML = "";
+  const lg = ligBySeq(G.ch);
+  if (lg) {
+    el.append(h("div", { class: "insp-h" }, h("span", { class: "mono" }, "Inspector"), h("button", { class: "x", onclick: closeInspector, "aria-label": "Close inspector" }, "×")),
+      h("div", { class: "insp-title" }, h("span", { class: "insp-ch" }, lg.seq), h("div", {}, h("b", {}, lg.name), h("div", { class: "fine" }, `Ligature · ${lg.feat === "dlig" ? "optional (discretionary)" : "always on"} · ${style().name}`))),
+      h("button", { class: "btn primary wide", onclick: () => openEditor(lg.seq) }, "Edit ligature"));
+    return;
+  }
   const B = FRAME.base, A = FRAME.out, n = A.cmap.get(G.ch.codePointAt(0));
   el.append(h("div", { class: "insp-h" }, h("span", { class: "mono" }, "Inspector"),
     h("div", { class: "row tight" }, h("button", { class: "btn ghost sm", onclick: () => navGlyph(-1), "aria-label": "Previous glyph" }, "←"), h("button", { class: "btn ghost sm", onclick: () => navGlyph(1), "aria-label": "Next glyph" }, "→"), h("button", { class: "x", onclick: closeInspector, "aria-label": "Close inspector" }, "×"))));
