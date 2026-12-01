@@ -111,3 +111,75 @@ def fit_vertical_metrics(font):
     os2.usWinAscent = max(os2.usWinAscent, int(ymax))
     os2.usWinDescent = max(os2.usWinDescent, int(-ymin))
     font["head"].yMax, font["head"].yMin = int(ymax), int(ymin)
+
+
+def add_pairs(font, pairs):
+    """Designer's own kerning pairs ([{l, r, v}] in units per 1000), added on top of any kerning the font already has."""
+    cmap = font.getBestCmap() or {}
+    k = font["head"].unitsPerEm / 1000.0
+    vals = {}
+    for p in pairs or []:
+        try:
+            a, b, v = cmap.get(ord(p["l"])), cmap.get(ord(p["r"])), int(round(float(p["v"]) * k))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if a and b and v:
+            vals[(a, b)] = vals.get((a, b), 0) + v
+    if not vals:
+        return 0
+    if "GPOS" not in font:
+        from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
+        body = "\n".join(f"  pos \\{a} \\{b} {v};" for (a, b), v in vals.items())
+        fea = f"languagesystem DFLT dflt;\nlanguagesystem latn dflt;\nfeature kern {{\n{body}\n}} kern;\n"
+        addOpenTypeFeaturesFromString(font, fea)
+        return len(vals)
+    from fontTools.otlLib import builder as otl
+    from fontTools.ttLib.tables import otTables as ot
+    gpos = font["GPOS"].table
+    pairs_map = {ab: (otl.buildValue({"XAdvance": v}), None) for ab, v in vals.items()}
+    subtables = otl.buildPairPosGlyphs(pairs_map, font.getReverseGlyphMap())
+    lookup = otl.buildLookup(subtables)
+    if gpos.LookupList is None:
+        gpos.LookupList = ot.LookupList()
+        gpos.LookupList.Lookup = []
+    gpos.LookupList.Lookup.append(lookup)
+    gpos.LookupList.LookupCount = len(gpos.LookupList.Lookup)
+    idx = gpos.LookupList.LookupCount - 1
+    recs = [fr for fr in (gpos.FeatureList.FeatureRecord if gpos.FeatureList else []) if fr.FeatureTag == "kern"]
+    if recs:
+        for fr in recs:
+            fr.Feature.LookupListIndex.append(idx)
+            fr.Feature.LookupCount = len(fr.Feature.LookupListIndex)
+    else:
+        if gpos.FeatureList is None:
+            gpos.FeatureList = ot.FeatureList()
+            gpos.FeatureList.FeatureRecord = []
+        fr = ot.FeatureRecord()
+        fr.FeatureTag = "kern"
+        fr.Feature = ot.Feature()
+        fr.Feature.FeatureParams = None
+        fr.Feature.LookupListIndex = [idx]
+        fr.Feature.LookupCount = 1
+        gpos.FeatureList.FeatureRecord.append(fr)
+        gpos.FeatureList.FeatureCount = len(gpos.FeatureList.FeatureRecord)
+        fi = gpos.FeatureList.FeatureCount - 1
+        if gpos.ScriptList is None or not gpos.ScriptList.ScriptRecord:
+            gpos.ScriptList = ot.ScriptList()
+            sr = ot.ScriptRecord()
+            sr.ScriptTag = "DFLT"
+            sr.Script = ot.Script()
+            sr.Script.LangSysRecord = []
+            sr.Script.LangSysCount = 0
+            sr.Script.DefaultLangSys = ot.LangSys()
+            sr.Script.DefaultLangSys.LookupOrder = None
+            sr.Script.DefaultLangSys.ReqFeatureIndex = 0xFFFF
+            sr.Script.DefaultLangSys.FeatureIndex = []
+            gpos.ScriptList.ScriptRecord = [sr]
+            gpos.ScriptList.ScriptCount = 1
+        for sr in gpos.ScriptList.ScriptRecord:
+            lss = [sr.Script.DefaultLangSys] + [r.LangSys for r in sr.Script.LangSysRecord]
+            for ls in lss:
+                if ls is not None:
+                    ls.FeatureIndex.append(fi)
+                    ls.FeatureCount = len(ls.FeatureIndex)
+    return len(vals)

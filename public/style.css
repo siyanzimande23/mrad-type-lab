@@ -310,3 +310,20 @@ input[type=range].banded:disabled{opacity:.4}
 .blank-card{background:var(--soft-yellow);border-radius:14px;padding:14px;margin:4px 0 16px;display:flex;flex-direction:column;gap:8px}
 .blank-card .row .input{flex:1}
 .filebtn{display:inline-flex;align-items:center;cursor:pointer}
+/* v0.5: key weights, Shape tools, kerning */
+.ed-tbox{fill:none;stroke:var(--charcoal);stroke-width:1;stroke-dasharray:4 3;pointer-events:none}
+.ed-th{fill:var(--light);stroke:var(--charcoal);stroke-width:1.2}
+.ed-shape .btn{padding-inline:9px}
+.chip.key{background:var(--charcoal);color:var(--light);border-color:var(--charcoal)}
+.chip.blend{border-style:dashed}
+.sub-lbl{margin:4px 0 6px;font-size:11px}
+.wt-lbl{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.space-row{align-items:center;gap:12px;flex-wrap:wrap;margin-top:8px}
+.space-row input[type=range]{width:110px;vertical-align:middle}
+.kern-list{display:flex;flex-direction:column;gap:2px;margin:10px 0}
+.kern-row{display:grid;grid-template-columns:34px minmax(0,1fr) 110px 40px 22px;align-items:center;gap:8px;border-top:1px solid var(--line);padding:6px 0}
+.kern-pair{font-size:14px}
+.kern-prev{overflow:hidden;height:40px;display:flex;align-items:center}
+.kern-prev svg{max-width:100%;height:auto;max-height:40px}
+.kern-v{text-align:right;font-size:12px}
+.kern-row input[type=range]{width:100%}

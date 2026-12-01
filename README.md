@@ -1,7 +1,7 @@
 # MRAD Type Lab
 
 A typeface workshop: choose an open-source foundation, draw up the blueprint, construct the letterforms, refine the character, export a font family.
-v0.4 beta, built for MakeReign's Art Direction chapter.
+v0.5 beta, built for MakeReign's Art Direction chapter.
 
 ## Run it locally
 ```
@@ -53,13 +53,21 @@ them when they are installed on the viewer's computer, and fall back to Geist (O
 MakeReign has web licences, add the licensed .woff2 files to `public/fonts/brand/` and point the `@font-face`
 rules in `public/style.css` at them.
 
+## New in v0.5
+
+- Key weights: draw a letter in your lightest and boldest styles and every style in between blends automatically. Keep the two drawings point-for-point matched (start the second from the first with Start from…).
+- Shape tools in the editor: click the outline to pick a whole shape, drag the box handles to scale it, flip horizontally or vertically.
+- Auto-spacing: gives each drawing the same white on both sides as your n and H (an area method, reimplemented from the published idea).
+- Kerning pairs: add your own pairs, or let Type Lab suggest the common ones the foundation under-kerns. They're written into every exported font.
+- UFO sources: every download can include a UFO per style plus a .designspace file, ready for Glyphs, FontLab, Fontra or RoboFont. Sources carry outlines, metrics and basic Latin kerning; stencil cuts are applied in the font files only.
+
 ## New in v0.4
 
 - Glyph editor: double-click any letter, or press "Edit outline". Pen tool (P), select tool (V), snapping to the guides, undo and redo.
 - Blank canvas: start an original typeface from nothing and draw each letter.
 - Saving is free: work is kept in your browser automatically. Use Recipe > "Download project file" to keep a copy or share it, and "Open project file" to carry on elsewhere.
 
-## Limits in v0.4
+## Limits in v0.5
 - Needs TrueType-outline foundations (nearly all Google Fonts); CFF foundations are refused with a clear message.
 - Stroke weight controls add weight; to go lighter, use the foundation's Weight axis.
 - Openness and stroke-end angle need stroke ends cut at an angle; foundations with rounded ends show a note.

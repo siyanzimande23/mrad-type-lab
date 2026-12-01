@@ -23,28 +23,30 @@
     const fW = el("input", { class: "input ed-num", type: "number", title: "Advance width" });
     const fL = el("input", { class: "input ed-num", type: "number", title: "Left sidebearing" });
     const fR = el("input", { class: "input ed-num", type: "number", title: "Right sidebearing" });
-    const starter = el("select", { class: "input sel-sm", title: "Start this glyph from another one" }, el("option", { value: "" }, "Start from…"), ...o.starters.map(s => el("option", { value: s.ch }, s.ch)));
+    const starter = el("select", { class: "input sel-sm", title: "Start this glyph from another one" }, el("option", { value: "" }, "Start from…"), ...o.starters.map(s => el("option", { value: s.id || s.ch }, s.label || s.ch)));
     const ghostCb = el("input", { type: "checkbox", checked: true });
     const preview = el("div", { class: "ed-preview" });
     const status = el("span", { class: "fine ed-status" });
     wrap.append(
       el("div", { class: "ed-top" },
-        el("div", { class: "ed-id" }, el("span", { class: "ed-ch" }, o.ch), el("div", {}, el("b", {}, o.name), el("div", { class: "fine" }, "Draw depth"))),
+        el("div", { class: "ed-id" }, el("span", { class: "ed-ch" }, o.ch), el("div", {}, el("b", {}, o.name), el("div", { class: "fine" }, "Draw and shape"))),
         toolsSeg,
         el("div", { class: "row tight" }, btn("Undo", "Undo (Cmd Z)", undo), btn("Redo", "Redo (Shift Cmd Z)", redo)),
         starter,
         el("label", { class: "tog" }, ghostCb, " Original"),
+        el("div", { class: "row tight ed-shape" }, btn("Flip ↔", "Flip the selection (or the whole letter) horizontally", () => flip(0)), btn("Flip ↕", "Flip the selection (or the whole letter) vertically", () => flip(1))),
         el("div", { class: "ed-metrics" }, el("label", {}, "Width", fW), el("label", {}, "Left", fL), el("label", {}, "Right", fR)),
+        o.autoSpace ? btn("Auto-space", "Set the sidebearings from the white inside the letter, matched to your n and H", () => { const d = o.autoSpace(clone(D)); if (d) { D = clone(d); commit(); } }) : null,
         btn("Reset glyph", "Go back to the original glyph", () => { if (o.onRevert) { const d = o.onRevert(); if (d) { D = clone(d); sel.clear(); commit(); } } }),
         btn("Done", "Close the editor (Esc)", close, "btn sm")),
       el("div", { class: "ed-body" }, svg),
       el("div", { class: "ed-foot" }, preview,
-        el("div", { class: "ed-help fine" }, "Select (V): drag points and handles, drag empty space to box-select. Double-click a point: smooth or corner. Double-click the outline: add a point. Delete removes. Arrows nudge (Shift ×10). Pen (P): click for corners, click-drag for curves, click the first point to close. Space-drag pans, scroll zooms."),
+        el("div", { class: "ed-help fine" }, "Select (V): click the outline to pick a whole shape, drag points and handles, drag empty space to box-select. With two or more points picked, drag the box corners to scale (Shift keeps proportions, Alt scales from the centre). Double-click a point: smooth or corner. Double-click the outline: add a point. Delete removes. Arrows nudge (Shift ×10). Pen (P): click for corners, click-drag for curves, click the first point to close. Space-drag pans, scroll zooms."),
         status));
     o.host.append(wrap);
     [["select", "Select"], ["pen", "Pen"]].forEach(([t, l]) => toolsSeg.append(el("button", { "aria-pressed": tool === t, "data-tool": t, onclick: () => setTool(t) }, l)));
     ghostCb.onchange = () => { showGhost = ghostCb.checked; draw(); };
-    starter.onchange = () => { const s = o.starters.find(x => x.ch === starter.value); starter.value = ""; if (s) { const d = s.get(); if (d) { D = clone(d); sel.clear(); commit(); } } };
+    starter.onchange = () => { const s = o.starters.find(x => (x.id || x.ch) === starter.value); starter.value = ""; if (s) { const d = s.get(); if (d) { D = clone(d); sel.clear(); commit(); } } };
     const num = (inp, fn) => { inp.onchange = () => { const v = parseFloat(inp.value); if (!isNaN(v)) { fn(v); commit(); } }; };
     num(fW, v => { D.a = Math.max(0, Math.round(v)); });
     num(fL, v => { const b = box(); if (b) shiftAll(v - b.x0, true); });
@@ -52,6 +54,18 @@
 
     function setTool(t) { finishPen(); tool = t; toolsSeg.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", b.dataset.tool === t)); svg.style.cursor = t === "pen" ? "crosshair" : "default"; draw(); }
     function box() { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const ct of D.c) for (const p of ct) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } return x0 === Infinity ? null : { x0, x1, y0, y1 }; }
+    function selPoints() { const out = new Set(); for (const k of sel) { const [ci, pi] = k.split(":").map(Number), ct = D.c[ci]; if (!ct || !ct[pi]) continue; const p = ct[pi]; out.add(p); if (p.on) { const n = ct.length, a = ct[(pi - 1 + n) % n], b = ct[(pi + 1) % n]; if (!a.on) out.add(a); if (!b.on) out.add(b); } } return [...out]; }
+    function selBox() { if (sel.size < 2) return null; let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const p of selPoints()) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); } return x1 - x0 < 1 && y1 - y0 < 1 ? null : { x0, x1, y0, y1 }; }
+    function flip(axis) {
+      const pts = sel.size ? selPoints() : D.c.flat(); if (!pts.length) return;
+      const b = sel.size ? selBox() || box() : box(); if (!b) return;
+      const c = axis ? (b.y0 + b.y1) / 2 : (b.x0 + b.x1) / 2;
+      for (const p of pts) { if (axis) p.y = Math.round(2 * c - p.y); else p.x = Math.round(2 * c - p.x); }
+      // a mirrored shape runs the other way round: reverse the touched contours so fills stay correct
+      const touched = new Set(); D.c.forEach((ct, ci) => { if (ct.length && ct.every(p => pts.includes(p))) touched.add(ci); });
+      for (const ci of touched) { const ct = D.c[ci], s0 = ct.findIndex(p => p.on); const rot = ct.slice(s0).concat(ct.slice(0, s0)); D.c[ci] = [rot[0], ...rot.slice(1).reverse()]; }
+      sel.clear(); commit();
+    }
     function shiftAll(dx, keepRight) { for (const ct of D.c) for (const p of ct) p.x += dx; if (keepRight) D.a += dx; }
 
     /* ---------- view ---------- */
@@ -142,6 +156,14 @@
         shape.dataset.pt = k; g.append(shape);
       }));
       if (pen && pen.ghostTo) { const last = pen.ct.filter(p => p.on).pop(); if (last) g.append(sv("line", { x1: sx(last.x), y1: sy(last.y), x2: pen.ghostTo[0], y2: pen.ghostTo[1], class: "ed-hline" })); }
+      const tb = tool === "select" && !pen ? selBox() : null;
+      if (tb) {
+        const X0 = sx(tb.x0), X1 = sx(tb.x1), Y0 = sy(tb.y1), Y1 = sy(tb.y0);
+        g.append(sv("rect", { x: X0, y: Y0, width: X1 - X0, height: Y1 - Y0, class: "ed-tbox" }));
+        for (const [hx, hy, k] of [[X0, Y0, "nw"], [X1, Y0, "ne"], [X0, Y1, "sw"], [X1, Y1, "se"], [(X0 + X1) / 2, Y0, "n"], [(X0 + X1) / 2, Y1, "s"], [X0, (Y0 + Y1) / 2, "w"], [X1, (Y0 + Y1) / 2, "e"]]) {
+          const r = sv("rect", { x: hx - 4, y: hy - 4, width: 8, height: 8, class: "ed-th" }); r.dataset.th = k; r.style.cursor = `${k}-resize`; g.append(r);
+        }
+      }
       if (drag && drag.kind === "marquee") { const [a, b] = [drag.start, drag.now]; g.append(sv("rect", { x: Math.min(a[0], b[0]), y: Math.min(a[1], b[1]), width: Math.abs(a[0] - b[0]), height: Math.abs(a[1] - b[1]), class: "ed-marquee" })); }
       svg.append(g);
       const b = box();
@@ -225,7 +247,8 @@
       const [X, Y] = pos(e);
       if (spaceDown || e.button === 1) { drag = { kind: "pan", last: [X, Y] }; return; }
       if (tool === "pen") { penDown(X, Y); return; }
-      const sb = e.target.dataset && e.target.dataset.sb;
+      const sb = e.target.dataset && e.target.dataset.sb, th = e.target.dataset && e.target.dataset.th;
+      if (th) { const b = selBox(); if (b) { const pts = selPoints(); drag = { kind: "scale", th, b, pts: new Map(pts.map(p => [p, [p.x, p.y]])) }; return; } }
       const hit = ptAt(X, Y);
       if (hit) {
         const k = `${hit.ci}:${hit.pi}`;
@@ -237,6 +260,15 @@
           if (p.on) { const n = ct.length, a = ct[(pi - 1 + n) % n], b = ct[(pi + 1) % n]; if (!a.on && !moving.has(a)) moving.set(a, [a.x, a.y]); if (!b.on && !moving.has(b)) moving.set(b, [b.x, b.y]); }
         }
         drag = { kind: "points", start: [X, Y], moving, hit, noSnap: e.altKey };
+        draw(); return;
+      }
+      const seg = segAt(X, Y);
+      if (seg) {
+        if (!e.shiftKey) sel.clear();
+        D.c[seg.ci].forEach((_, pi) => sel.add(`${seg.ci}:${pi}`));
+        const moving = new Map(); for (const p of selPoints()) moving.set(p, [p.x, p.y]);
+        const first = D.c[seg.ci].findIndex(p => p.on);
+        drag = { kind: "points", start: [X, Y], moving, hit: { ci: seg.ci, pi: first }, noSnap: true, whole: true };
         draw(); return;
       }
       if (sb) { drag = { kind: "sb", side: sb, start: [X, Y], a: D.a, pts: D.c.map(ct => ct.map(p => p.x)) }; return; }
@@ -254,6 +286,15 @@
         const dx = (X - drag.start[0]) / view.scale;
         if (drag.side === "r") D.a = Math.max(0, Math.round(drag.a + dx));
         else { const d = Math.round(dx); D.c.forEach((ct, ci) => ct.forEach((p, pi) => { p.x = drag.pts[ci][pi] - d; })); D.a = Math.max(0, drag.a - d); }
+        live(); return;
+      }
+      if (drag.kind === "scale") {
+        const b = drag.b, t = drag.th, x = fx(X), y = fy(Y), alt = e.altKey;
+        const cx = alt ? (b.x0 + b.x1) / 2 : t.includes("w") ? b.x1 : b.x0, cy = alt ? (b.y0 + b.y1) / 2 : t.includes("n") ? b.y0 : b.y1;
+        const ex = t.includes("w") ? b.x0 : b.x1, ey = t.includes("n") ? b.y1 : b.y0;
+        let kx = /[ew]/.test(t) && Math.abs(ex - cx) > 0.5 ? (x - cx) / (ex - cx) : 1, ky = /[ns]/.test(t) && Math.abs(ey - cy) > 0.5 ? (y - cy) / (ey - cy) : 1;
+        if (e.shiftKey) { if (t.length === 2) { const k = Math.abs(kx) > Math.abs(ky) ? kx : ky; kx = ky = k; } else if (/[ew]/.test(t)) ky = Math.abs(kx); else kx = Math.abs(ky); }
+        for (const [p, [x0, y0]] of drag.pts) { p.x = Math.round(cx + (x0 - cx) * kx); p.y = Math.round(cy + (y0 - cy) * ky); }
         live(); return;
       }
       if (drag.kind === "points") {
@@ -281,7 +322,7 @@
         drag = null; draw(); return;
       }
       const k = drag.kind; drag = null;
-      if (k === "points" || k === "sb" || k === "pen") commit(); else draw();
+      if (k === "points" || k === "sb" || k === "pen" || k === "scale") commit(); else draw();
     });
     svg.addEventListener("dblclick", e => {
       if (tool !== "select") return;

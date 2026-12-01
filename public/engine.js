@@ -843,6 +843,14 @@
       return out;
     });
   }
+  /* Side profile of an outline inside a vertical zone: the leftmost and rightmost ink on n scanlines (null where there is none).
+     Used for auto-spacing and pair kerning (the area method published by Huerta Tipografica, reimplemented here). */
+  function profile(contours, lo, hi, n = 40) {
+    const polys = contours.map(ct => flatten(ct, 5)), L = [], R = [];
+    for (let i = 0; i < n; i++) { const runs = scan(polys, "y", lo + (hi - lo) * (i + 0.5) / n); L.push(runs.length ? runs[0][0] : null); R.push(runs.length ? runs[runs.length - 1][1] : null); }
+    const xs = L.filter(v => v != null), xr = R.filter(v => v != null);
+    return { L, R, xmin: xs.length ? Math.min(...xs) : null, xmax: xr.length ? Math.max(...xr) : null };
+  }
   function drawingBox(contours) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const ct of contours) for (const p of ct) { if (p.x < x0) x0 = p.x; if (p.x > x1) x1 = p.x; if (p.y < y0) y0 = p.y; if (p.y > y1) y1 = p.y; } return x0 === Infinity ? null : { x0, y0, x1, y1 }; }
 
   function resolve(name, glyphs, font, dx = 0, dy = 0, depth = 0, acc = []) {
@@ -881,6 +889,6 @@
   function pointCount(name, font) { return resolve(name, font.glyphs, font).reduce((s, c) => s + c.length, 0); }
 
   function contoursOf(name, font) { return resolve(name, font.glyphs, font).map(ct => ct.map(q => q.slice())); }
-  const API = { simplifyCubic, contoursOf, fromJSON, pack, atLocation, apply, measure, pathD, resolvedBox, pointCount, scan, flatten, bbox, normLoc, monoWidth, quadToCubic, cubicToQuad, fixDirection, drawingBox };
+  const API = { profile, resolve, simplifyCubic, contoursOf, fromJSON, pack, atLocation, apply, measure, pathD, resolvedBox, pointCount, scan, flatten, bbox, normLoc, monoWidth, quadToCubic, cubicToQuad, fixDirection, drawingBox };
   if (typeof module !== "undefined" && module.exports) module.exports = API; else root.TLEngine = API;
 })(typeof self !== "undefined" ? self : this);

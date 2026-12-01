@@ -122,10 +122,10 @@ const newStyle = (name = "Regular") => ({ name, axes: {}, track: 0, word: 0, vx:
 const blank = () => ({
   v: 3, step: "foundation", base: null,
   fam: { xh: 0, cap: 0, asc: 0, desc: 0, fig: 0, width: 0, lineGap: null },
-  styles: [], active: 0,
+  styles: [], active: 0, kern: [],
   skin: { corner: 0, inner: 0, trapDepth: 0, trapSize: 24, termAngle: 0, stencil: 0, barCap: 0, barLow: 0, barTilt: 0, dotShape: "drawn", dotSize: 100, features: [] },
-  exp: { familyName: "", formats: ["otf", "ttf", "woff2"], designer: "", version: "0.100" },
-  ui: { cat: "All", q: "", variableOnly: true, sort: "popular", view: "alphabet", sample: "", open: { prop: true, axes: true, weight: true, construction: true, terminals: true, character: true, name: true } },
+  exp: { familyName: "", formats: ["otf", "ttf", "woff2", "ufo"], designer: "", version: "0.100" },
+  ui: { cat: "All", q: "", variableOnly: true, sort: "popular", view: "alphabet", sample: "", open: { prop: true, drawings: true, axes: true, weight: true, construction: true, spacing: true, kerning: true, terminals: true, character: true, name: true } },
 });
 function migrate(s) {
   const b = blank();
@@ -133,6 +133,7 @@ function migrate(s) {
   const out = { ...b, ...s, v: 3, fam: { ...b.fam, ...(s.fam || {}) }, skin: { ...b.skin, ...(s.skin || {}) }, exp: { ...b.exp, ...(s.exp || {}) }, ui: { ...b.ui, ...(s.ui || {}), open: { ...b.ui.open, ...((s.ui || {}).open || {}) } } };
   out.styles = (s.styles || []).map(x => { const n = { ...newStyle(x.name), ...x }; if (x.tension && !x.square) n.square = Math.round(x.tension * 200); delete n.tension; return n; });
   if (out.ui.view === "letters") out.ui.view = "alphabet";
+  out.kern = Array.isArray(s.kern) ? s.kern.filter(p => p && p.l && p.r) : [];
   out.step = { skeleton: s.base ? "blueprint" : "foundation", body: "construction", skin: "character" }[out.step] || out.step;
   return out;
 }
@@ -263,6 +264,162 @@ function baseFont() {
   return MODEL.axes.length ? E.atLocation(MODEL, s.axes) : MODEL;
 }
 
+/* ---------- key weights: draw a letter in two styles, every style between gets it automatically ---------- */
+const WEIGHT_WORDS = [["hairline", 100], ["thin", 100], ["extralight", 200], ["ultralight", 200], ["semilight", 350], ["light", 300], ["book", 400], ["regular", 400], ["medium", 500], ["semibold", 600], ["demibold", 600], ["extrabold", 800], ["ultrabold", 800], ["bold", 700], ["black", 900], ["heavy", 900]];
+function styleWeight(s) {
+  if (s.axes && s.axes.wght != null) return +s.axes.wght;
+  if (s.weight != null && s.weight !== "") return +s.weight;
+  const n = (s.name || "").toLowerCase().replace(/[\s_-]/g, "");
+  for (const [k, w] of WEIGHT_WORDS) if (n.includes(k)) return w;
+  return 400;
+}
+const hasWghtAxis = () => !!(INFO && INFO.axes.some(a => a.tag === "wght"));
+const drawSig = d => d.c.map(ct => ct.map(p => p.on ? "o" : "c").join("")).join("|");
+const compatible = (a, b) => drawSig(a) === drawSig(b);
+function keysFor(n, except) {
+  const ks = S.styles.filter(x => x !== except && x.glyphs && x.glyphs[n]).map(x => ({ s: x, w: styleWeight(x), d: x.glyphs[n] })).sort((a, b) => a.w - b.w);
+  return ks.filter((k, i) => i === 0 || k.w !== ks[i - 1].w);
+}
+const interpCache = new Map();
+function interpDrawing(n, w, ks) {
+  if (!ks.length) return null;
+  const near = () => ks.reduce((b, k) => Math.abs(k.w - w) < Math.abs(b.w - w) ? k : b).d;
+  if (ks.length === 1 || w <= ks[0].w || w >= ks[ks.length - 1].w) return isBlank() ? near() : null;
+  let i = 0; while (ks[i + 1].w < w) i++;
+  const A = ks[i], B = ks[i + 1];
+  if (!compatible(A.d, B.d)) return near();
+  const key = `${n}@${w}`, hit = interpCache.get(key);
+  if (hit && hit.a === A.d && hit.b === B.d) return hit.d;
+  const t = (w - A.w) / (B.w - A.w), L = (u, v) => u + (v - u) * t;
+  const d = { a: Math.round(L(A.d.a, B.d.a)), c: A.d.c.map((ct, ci) => ct.map((p, pi) => { const q = B.d.c[ci][pi]; return { x: L(p.x, q.x), y: L(p.y, q.y), on: p.on, smooth: p.smooth }; })), between: [A.s.name, B.s.name] };
+  interpCache.set(key, { a: A.d, b: B.d, d });
+  return d;
+}
+/* Everything a style shows: its own drawings (key weights), plus letters drawn in other styles, blended to its weight. */
+function drawingsFor(s) {
+  const own = s.glyphs || {}, names = new Set();
+  for (const x of S.styles) if (x !== s) for (const n of Object.keys(x.glyphs || {})) if (!own[n]) names.add(n);
+  if (!names.size) return own;
+  const out = { ...own }, w = styleWeight(s);
+  for (const n of names) { const d = interpDrawing(n, w, keysFor(n, s)); if (d) out[n] = d; }
+  return out;
+}
+function keyProblems() {
+  const names = new Set(); for (const x of S.styles) for (const n of Object.keys(x.glyphs || {})) names.add(n);
+  const bad = [];
+  for (const n of names) { const ks = keysFor(n, null); for (let i = 1; i < ks.length; i++) if (!compatible(ks[i - 1].d, ks[i].d)) { bad.push([n, ks[i - 1].s.name, ks[i].s.name]); break; } }
+  return bad;
+}
+
+/* ---------- auto-spacing: equal white area beside every letter (area method, reimplemented) ---------- */
+function zoneOf(font, n) {
+  const M = font.metrics, c = (font.cls || {})[n];
+  return c === "u" ? [0, M.cap] : c === "f" ? [0, M.fig || M.cap] : [0, M.xh];
+}
+function whiteOf(contours, lo, hi, depth) {
+  const P = E.profile(contours, lo, hi); if (P.xmin == null) return null;
+  let l = 0, r = 0; const m = P.L.length;
+  for (let i = 0; i < m; i++) { l += P.L[i] == null ? depth : Math.min(P.L[i] - P.xmin, depth); r += P.R[i] == null ? depth : Math.min(P.xmax - P.R[i], depth); }
+  return { inL: l / m, inR: r / m, xmin: P.xmin, xmax: P.xmax };
+}
+function spacingTarget(font, cls) {
+  const M = font.metrics, ref = { u: "H", f: "0" }[cls] || "n", n = font.cmap.get(ref.codePointAt(0)), g = n && font.glyphs.get(n);
+  const [lo, hi] = zoneOf(font, n || ""), depth = M.xh * 0.15;
+  const cts = n ? E.resolve(n, font.glyphs, font) : [];
+  const w = cts.length ? whiteOf(cts, lo, hi, depth) : null;
+  if (w) return ((w.xmin + w.inL) + (g.a - w.xmax + w.inR)) / 2;
+  return { u: 0.12 * M.cap, f: 0.1 * (M.fig || M.cap) }[cls] || 0.1 * M.xh;
+}
+/* returns the drawing moved to its new sidebearings, or null when there's nothing to space */
+function autoSpaceDrawing(n, d, font, air = 100) {
+  const cls = (font.cls || {})[n] || "o", [lo, hi] = zoneOf(font, n), depth = font.metrics.xh * 0.15;
+  const w = whiteOf(E.cubicToQuad(d.c, 1), lo, hi, depth); if (!w) return null;
+  const t = spacingTarget(font, cls === "l" || cls === "o" ? "l" : cls) * air / 100;
+  const L = Math.round(t - w.inL), R = Math.round(t - w.inR), dx = L - w.xmin;
+  return { a: Math.max(0, Math.round(w.xmax + dx + R)), c: d.c.map(ct => ct.map(p => ({ ...p, x: Math.round(p.x + dx) }))) };
+}
+
+/* ---------- kerning pairs: added on top of the foundation's own kerning, in every style ---------- */
+function extraKern(font) {
+  const m = new Map(), k = font.upm / 1000;
+  for (const p of S.kern || []) { const a = font.cmap.get(p.l.codePointAt(0)), b = font.cmap.get(p.r.codePointAt(0)); if (a && b && p.v) m.set(a + "\u0000" + b, (m.get(a + "\u0000" + b) || 0) + p.v * k); }
+  return m;
+}
+const KERN_SUGGEST = ["AV", "AW", "AY", "AT", "AO", "LT", "LV", "LW", "LY", "TA", "Ta", "Te", "To", "Tr", "Ty", "Tu", "VA", "Va", "Ve", "Vo", "WA", "Wa", "We", "Wo", "YA", "Ya", "Ye", "Yo", "FA", "Fa", "Fo", "PA", "Pa", "Po", "rv", "ry", "r.", "y.", "v.", "w.", "T.", "V.", "Y.", "P.", "F.", "L'", "f.", "ff"];
+/* how much a pair needs: compare the white between the two letters with the white between two of the reference letters */
+function suggestKern(font, l, r) {
+  const a = font.cmap.get(l.codePointAt(0)), b = font.cmap.get(r.codePointAt(0)); if (!a || !b) return null;
+  const ga = font.glyphs.get(a), gb = font.glyphs.get(b); if (!ga || !gb) return null;
+  const up = /\p{Lu}/u.test(l) && /\p{Lu}/u.test(r), mixed = !up && /\p{Lu}/u.test(l), M = font.metrics, lo = 0, hi = up ? M.cap : M.xh, depth = hi * 0.15;
+  const gap = (A, B, gA) => { const pa = E.profile(E.resolve(A, font.glyphs, font), lo, hi), pb = E.profile(E.resolve(B, font.glyphs, font), lo, hi); if (pa.xmax == null || pb.xmin == null) return null; let s = 0; for (let i = 0; i < pa.R.length; i++) { const ra = pa.R[i] == null ? depth : Math.min(pa.xmax - pa.R[i], depth), lb = pb.L[i] == null ? depth : Math.min(pb.L[i] - pb.xmin, depth); s += ra + lb; } return (gA.a - pa.xmax) + pb.xmin + s / pa.R.length; };
+  const refCh = up ? "H" : "n", rn = font.cmap.get(refCh.codePointAt(0)); if (!rn) return null;
+  const ref = gap(rn, rn, font.glyphs.get(rn)), mine = gap(a, b, ga); if (ref == null || mine == null) return null;
+  // what the pair needs in total, minus what the foundation (and the style's kerning strength) already gives it
+  const st = style(), have = ((font.kern[a] || {})[b] || 0) * ((st.kern ?? 100) / 100);
+  const v = Math.round(((ref - mine) * (mixed ? 0.5 : 1) - have) / font.k / 5) * 5;
+  return Math.max(-200, Math.min(40, v));
+}
+
+/* ---------- UFO sources: keep drawing in Glyphs, FontLab, Fontra or RoboFont ---------- */
+const xmlEsc = v => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+function plist(obj) {
+  const val = (v, ind) => {
+    const p = "  ".repeat(ind);
+    if (Array.isArray(v)) return v.length ? `${p}<array>\n${v.map(x => val(x, ind + 1)).join("\n")}\n${p}</array>` : `${p}<array/>`;
+    if (v && typeof v === "object") { const ks = Object.keys(v); return ks.length ? `${p}<dict>\n${ks.map(k => `${p}  <key>${xmlEsc(k)}</key>\n${val(v[k], ind + 1)}`).join("\n")}\n${p}</dict>` : `${p}<dict/>`; }
+    if (typeof v === "number") return Number.isInteger(v) ? `${p}<integer>${v}</integer>` : `${p}<real>${+v.toFixed(3)}</real>`;
+    if (typeof v === "boolean") return `${p}<${v}/>`;
+    return `${p}<string>${xmlEsc(v)}</string>`;
+  };
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n<plist version="1.0">\n${val(obj, 0)}\n</plist>\n`;
+}
+function glifFile(name, used) {
+  let f = name.replace(/[\x00-\x1f"*+/:<>?[\]\\|\x7f]/g, "_").replace(/[A-Z]/g, c => c + "_");
+  if (f.startsWith(".")) f = "_" + f.slice(1);
+  let out = f, i = 1; while (used.has(out.toLowerCase())) out = `${f}${String(i++).padStart(2, "0")}`;
+  used.add(out.toLowerCase()); return out + ".glif";
+}
+function glifXml(name, g, unis) {
+  const r = v => Math.round(v);
+  let o = `<?xml version="1.0" encoding="UTF-8"?>\n<glyph name="${xmlEsc(name)}" format="2">\n  <advance width="${r(g.a)}"/>\n`;
+  for (const u of unis) o += `  <unicode hex="${u.toString(16).toUpperCase().padStart(4, "0")}"/>\n`;
+  o += "  <outline>\n";
+  if (g.k) for (const [b, x, y] of g.k) o += `    <component base="${xmlEsc(b)}"${x ? ` xOffset="${r(x)}"` : ""}${y ? ` yOffset="${r(y)}"` : ""}/>\n`;
+  else for (const ct of g.c || []) {
+    if (!ct.length) continue;
+    o += "    <contour>\n";
+    ct.forEach((p, i) => { const prev = ct[(i - 1 + ct.length) % ct.length]; o += `      <point x="${r(p[0])}" y="${r(p[1])}"${p[2] ? ` type="${prev[2] ? "line" : "qcurve"}"` : ""}/>\n`; });
+    o += "    </contour>\n";
+  }
+  return o + "  </outline>\n</glyph>\n";
+}
+function ufoFiles(dir, R, inst, s, family) {
+  const enc = t => new TextEncoder().encode(t), files = [], used = new Set(), contents = {}, unis = new Map();
+  for (const [cp, n] of inst.cmap) { if (!unis.has(n)) unis.set(n, []); unis.get(n).push(cp); }
+  const order = [...R.glyphs.keys()];
+  for (const n of order) { const f = glifFile(n, used); contents[n] = f; files.push([`${dir}/glyphs/${f}`, enc(glifXml(n, R.glyphs.get(n), (unis.get(n) || []).sort((a, b) => a - b)))]); }
+  const M = R.metrics, [maj, min] = (S.exp.version || "0.100").split(".").map(Number);
+  const info = { familyName: family, styleName: s.name, unitsPerEm: R.upm, xHeight: Math.round(M.xh), capHeight: Math.round(M.cap), ascender: Math.round(M.asc), descender: Math.round(M.desc), versionMajor: maj || 0, versionMinor: min || 0, openTypeOS2WeightClass: Math.max(1, Math.min(1000, Math.round(styleWeight(s)))), italicAngle: -(+s.slant || 0) };
+  info.copyright = isBlank() ? "Copyright 2026 MakeReign. All rights reserved." : `Copyright 2026 MakeReign. Based on ${S.base.family} (${INFO.licence}).`;
+  if (S.exp.designer.trim()) info.openTypeNameDesigner = S.exp.designer.trim();
+  const kern = {}, kf = (s.kern ?? 100) / 100, add = (a, b, v) => { if (!R.glyphs.has(a) || !R.glyphs.has(b) || !v) return; (kern[a] = kern[a] || {})[b] = Math.round(((kern[a] || {})[b] || 0) + v); };
+  for (const [a, row] of Object.entries((MODEL && MODEL.kern) || {})) for (const [b, v] of Object.entries(row)) add(a, b, v * kf);
+  for (const [ab, v] of extraKern(R)) { const [a, b] = ab.split("\u0000"); add(a, b, v); }
+  files.push([`${dir}/metainfo.plist`, enc(plist({ creator: "com.makereign.typelab", formatVersion: 3 }))],
+    [`${dir}/fontinfo.plist`, enc(plist(info))],
+    [`${dir}/layercontents.plist`, enc(plist([["public.default", "glyphs"]]))],
+    [`${dir}/glyphs/contents.plist`, enc(plist(contents))],
+    [`${dir}/kerning.plist`, enc(plist(kern))],
+    [`${dir}/lib.plist`, enc(plist({ "public.glyphOrder": order }))]);
+  return files;
+}
+function designspace(family, entries) {
+  const ws = entries.map(e => Math.round(styleWeight(e.s)));
+  if (entries.length < 2 || new Set(ws).size !== ws.length) return null;
+  const def = ws.reduce((b, w) => Math.abs(w - 400) < Math.abs(b - 400) ? w : b);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<designspace format="4.1">\n  <axes>\n    <axis tag="wght" name="Weight" minimum="${Math.min(...ws)}" maximum="${Math.max(...ws)}" default="${def}"/>\n  </axes>\n  <sources>\n${entries.map((e, i) => `    <source filename="${xmlEsc(e.dir)}" name="${xmlEsc(e.s.name)}" familyname="${xmlEsc(family)}" stylename="${xmlEsc(e.s.name)}">\n      <location><dimension name="Weight" xvalue="${ws[i]}"/></location>\n    </source>`).join("\n")}\n  </sources>\n</designspace>\n`;
+}
+
 /* ---------- styles ---------- */
 function axisVal(a, spec) {
   if (spec === "max") return a.max;
@@ -280,6 +437,7 @@ function makeStyle(name, preset) {
     for (const a of INFO.axes) if (p[a.tag] != null && a.tag !== "wght") s.axes[a.tag] = axisVal(a, p[a.tag]);
     if (wq) s.axes.wght = Math.round(wq.min + (wq.max - wq.min) * p.wght);
     s.track = p.track; s.word = p.word; if (p.sb) s.sb = p.sb;
+    if (!wq) s.weight = Math.round((100 + 800 * p.wght) / 10) * 10;
   }
   return s;
 }
@@ -519,20 +677,71 @@ function stylesBar() {
   chips.append(add);
   const nm = h("input", { class: "input style-name", value: style().name, "aria-label": "Style name", maxlength: 30 });
   nm.onchange = () => { style().name = nm.value.trim() || "Regular"; save(); render(); };
+  let wt = null;
+  if (!hasWghtAxis()) {
+    wt = h("input", { class: "input", type: "number", min: 1, max: 1000, step: 10, value: styleWeight(style()), style: "width:84px", "aria-label": "Weight number", title: "Weight number (100 Thin to 900 Black): places this style between your key weights" });
+    wt.onchange = () => { const v = clampN(Math.round(+wt.value || 400), 1, 1000); style().weight = v; wt.value = v; save(); schedule(); renderPanel(); };
+  }
   return h("div", { class: "styles-bar" }, h("div", { class: "mono quiet" }, "Styles in the family"), chips,
-    h("div", { class: "row" }, nm, S.styles.length > 1 ? h("button", { class: "btn ghost sm", onclick: () => { S.styles.splice(S.active, 1); S.active = 0; save(); render(); settle(); } }, "Remove") : null),
+    h("div", { class: "row" }, nm, wt ? h("label", { class: "fine wt-lbl" }, "Weight ", wt) : null, S.styles.length > 1 ? h("button", { class: "btn ghost sm", onclick: () => { S.styles.splice(S.active, 1); S.active = 0; save(); render(); settle(); } }, "Remove") : null),
     h("p", { class: "fine" }, "Everything in Construction shapes the selected style only. Make a Display, a Text and a Micro and tune each for its job."));
 }
-SECTIONS.drawings = ["Drawings", "Your own letterforms. Redraw any glyph point by point, or draw new ones from blank: they replace the original and every control above still works on them."];
+SECTIONS.drawings = ["Drawings & key weights", "Your own letterforms. Draw a letter in your lightest and boldest styles (the key weights) and every style in between gets it automatically. Every control above still works on them."];
 function drawingsSection() {
-  const st = style(), names = Object.keys(st.glyphs || {});
+  const st = style(), own = Object.keys(st.glyphs || {}), all = drawingsFor(st), blended = Object.keys(all).filter(n => !st.glyphs[n]);
   const rev = new Map(); for (const [cp, n] of FRAME ? FRAME.foundation.cmap : []) if (!rev.has(n)) rev.set(n, String.fromCodePoint(cp));
-  const chips = h("div", { class: "chips" }, names.map(n => h("button", { class: "chip", onclick: () => openEditor(rev.get(n) || n) }, rev.get(n) || n)));
-  const others = S.styles.filter(x => x !== st);
-  return section("drawings", { tags: ["outline"], extraChanged: names.length, onReset: () => { st.glyphs = {}; } },
-    names.length ? chips : h("p", { class: "fine" }, isBlank() ? "Nothing drawn yet. Click a letter in the preview, then Draw this letter, or double-click any letter." : "No glyphs redrawn yet. Click a letter in the preview, then Edit outline, or double-click any letter."),
-    h("p", { class: "fine" }, "Drawings belong to this style. Weights between styles come with key weights in the next update."),
-    others.length && names.length ? h("button", { class: "btn ghost sm", onclick: () => { for (const o of others) o.glyphs = { ...(o.glyphs || {}), ...JSON.parse(JSON.stringify(st.glyphs)) }; save(); toast(`Copied ${names.length} drawings to ${others.length} other style${others.length > 1 ? "s" : ""}`); } }, "Copy drawings to the other styles") : null);
+  const chip = (n, cls) => h("button", { class: `chip ${cls}`, title: cls === "blend" ? `Blended from ${(all[n].between || []).join(" and ") || "another style"}: edit it to make it a key drawing` : "Key drawing", onclick: () => openEditor(rev.get(n) || n) }, rev.get(n) || n);
+  const bad = keyProblems();
+  const air = h("input", { type: "range", min: 70, max: 140, step: 1, value: st.air || 100, "aria-label": "Spacing tightness" });
+  const airV = h("span", { class: "mono" }, `${st.air || 100}%`);
+  air.oninput = () => { airV.textContent = `${air.value}%`; };
+  air.onchange = () => { st.air = +air.value; save(); };
+  const spaceAll = () => {
+    const font = FRAME.foundation; let k = 0;
+    for (const n of own) { const d = autoSpaceDrawing(n, st.glyphs[n], withDrawings(font, drawingsFor(st)), st.air || 100); if (d) { st.glyphs[n] = d; k++; } }
+    save(); schedule(); renderPanel(); toast(k ? `Spaced ${k} drawing${k > 1 ? "s" : ""} in ${st.name}` : "Nothing to space yet");
+  };
+  return section("drawings", { tags: ["outline", "spacing"], extraChanged: own.length, onReset: () => { st.glyphs = {}; } },
+    own.length ? h("div", {}, h("div", { class: "mono quiet sub-lbl" }, `Key drawings in ${st.name} (weight ${Math.round(styleWeight(st))})`), h("div", { class: "chips" }, own.map(n => chip(n, "key"))))
+      : h("p", { class: "fine" }, isBlank() ? "Nothing drawn in this style yet. Click a letter in the preview, then Draw this letter, or double-click any letter." : "No glyphs redrawn in this style yet. Click a letter in the preview, then Edit outline, or double-click any letter."),
+    blended.length ? h("div", {}, h("div", { class: "mono quiet sub-lbl" }, "Blended from your key weights"), h("div", { class: "chips" }, blended.map(n => chip(n, "blend")))) : null,
+    bad.length ? h("div", { class: "err" }, `${bad.map(([n, a, b]) => `${rev.get(n) || n} (${a} and ${b})`).join(", ")}: the drawings don't match point for point, so the weights between them can't blend. Open the heavier one, choose Start from… and pick the lighter style's drawing, then reshape it without adding or deleting points.`) : null,
+    S.styles.length > 1 ? h("p", { class: "fine" }, `Styles blend by their weight number${hasWghtAxis() ? " (the Weight axis)" : ""}. A letter drawn in only one style ${isBlank() ? "is used as it is in the others" : "stays in that style"} until you draw a second key.`) : h("p", { class: "fine" }, "Add a second style (a Bold, say) and draw the same letters there: everything between blends automatically."),
+    own.length ? h("div", { class: "row space-row" }, h("button", { class: "btn ghost sm", onclick: spaceAll }, "Auto-space my drawings"), h("label", { class: "fine" }, "Tightness ", air, " ", airV)) : null,
+    own.length ? h("p", { class: "fine" }, `Gives each drawing the same amount of white on both sides as your ${isBlank() ? "n and H" : "foundation's n and H"}, so round letters sit closer and straight ones further apart.`) : null);
+}
+SECTIONS.kerning = ["Kerning pairs", "Fix the gaps that spacing alone can't: AV, To, LT, r. These add to the foundation's own kerning and apply to every style."];
+function kernSection() {
+  const font = FRAME ? FRAME.out : null;
+  const list = h("div", { class: "kern-list" });
+  const pairRow = (p, i) => {
+    const prev = h("div", { class: "kern-prev" });
+    const paint = () => { prev.innerHTML = ""; if (font) prev.append(lineSvg(FRAME.out, `${/\p{Lu}/u.test(p.l) ? "H" : "n"}${p.l}${p.r}${/\p{Lu}/u.test(p.r) ? "H" : "n"}`, 34)); };
+    const val = h("span", { class: "mono kern-v" }, p.v > 0 ? `+${p.v}` : `${p.v}`);
+    const rg = h("input", { type: "range", min: -200, max: 100, step: 5, value: p.v, "aria-label": `Kerning ${p.l}${p.r}` });
+    rg.oninput = () => { p.v = +rg.value; val.textContent = p.v > 0 ? `+${p.v}` : `${p.v}`; frame(); paint(); };
+    rg.onchange = () => save();
+    setTimeout(paint);
+    return h("div", { class: "kern-row" }, h("b", { class: "kern-pair" }, p.l + p.r), prev, rg, val, h("button", { class: "x", "aria-label": "Remove pair", onclick: () => { S.kern.splice(i, 1); save(); schedule(); renderPanel(); } }, "×"));
+  };
+  (S.kern || []).forEach((p, i) => list.append(pairRow(p, i)));
+  const inp = h("input", { class: "input", maxlength: 2, placeholder: "AV", style: "width:64px", "aria-label": "Pair to kern" });
+  const add = () => {
+    const t = [...inp.value]; if (t.length !== 2) { toast("Type two characters, like AV"); return; }
+    if (S.kern.some(p => p.l === t[0] && p.r === t[1])) { toast("That pair is already in the list"); return; }
+    const v = font ? suggestKern(font, t[0], t[1]) : 0;
+    S.kern.unshift({ l: t[0], r: t[1], v: v || 0 }); inp.value = ""; save(); schedule(); renderPanel();
+  };
+  inp.onkeydown = e => { if (e.key === "Enter") add(); };
+  const suggest = () => {
+    if (!font) return; let k = 0;
+    for (const pr of KERN_SUGGEST) { const [l, r] = [...pr]; if (S.kern.some(p => p.l === l && p.r === r)) continue; const v = suggestKern(font, l, r); if (v && v <= -10) { S.kern.push({ l, r, v }); k++; } }
+    save(); schedule(); renderPanel(); toast(k ? `Added ${k} pairs: check each one by eye and adjust` : "No common pairs need extra kerning");
+  };
+  return section("kerning", { tags: ["spacing"], extraChanged: (S.kern || []).filter(p => p.v).length, onReset: () => { S.kern = []; } },
+    h("div", { class: "row" }, inp, h("button", { class: "btn ghost sm", onclick: add }, "Add pair"), h("button", { class: "btn ghost sm", onclick: suggest }, "Suggest common pairs")),
+    list.childNodes.length ? list : h("p", { class: "fine" }, "No pairs yet. Type a pair and press Add: Type Lab suggests a starting value from the white between the letters, then you adjust by eye."),
+    h("p", { class: "fine" }, "Units per 1000. Negative pulls the letters together."));
 }
 function panelBody(p) {
   p.append(stylesBar());
@@ -545,6 +754,7 @@ function panelBody(p) {
   p.append(section("construction", { tags: ["outline", "glyph"], keys: ["square", "aperture"] }, control("square"), control("aperture"),
     reportLine("apertures", "This foundation's stroke ends are curved, so Openness has nothing to grip. Try another foundation for this."), locked(LOCKED.construction)));
   p.append(section("spacing", { tags: ["spacing"], keys: ["sb", "track", "word", "kern"] }, ...["sb", "track", "word", "kern"].map(control)));
+  p.append(kernSection());
   p.append(section("posture", { tags: ["outline", "glyph"], keys: ["slant"] }, control("slant"), locked(LOCKED.posture)));
   p.append(h("button", { class: "btn sm next", onclick: () => go("character") }, "Next: Character"));
 }
@@ -610,7 +820,7 @@ function panelExport(p) {
   p.append(section("features", {}, feats.length ? h("div", { class: "chips" }, feats.map(f => h("span", { class: "chip static" }, f))) : h("p", { class: "fine" }, "No alternates switched on. Kerning and the foundation's standard features (ligatures and the like) are kept."),
     h("button", { class: "btn ghost sm", onclick: () => go("character") }, "Change in Character")));
   const f = h("div");
-  [["otf", "OTF", "Desktop apps: Figma, Adobe"], ["ttf", "TTF", "Desktop apps and Office"], ["woff2", "WOFF2", "Websites"]].forEach(([k, l, d]) => {
+  [["otf", "OTF", "Desktop apps: Figma, Adobe"], ["ttf", "TTF", "Desktop apps and Office"], ["woff2", "WOFF2", "Websites"], ["ufo", "UFO sources", "Keep drawing in Glyphs, FontLab, Fontra or RoboFont"]].forEach(([k, l, d]) => {
     const cb = h("input", { type: "checkbox" }); cb.checked = S.exp.formats.includes(k);
     cb.onchange = () => { S.exp.formats = cb.checked ? [...new Set([...S.exp.formats, k])] : S.exp.formats.filter(x => x !== k); save(); };
     f.append(h("label", { class: "check" }, cb, h("b", {}, l), h("span", { class: "fine" }, d)));
@@ -638,6 +848,7 @@ function changeList() {
   }
   if (S.skin.features.length) rows.push(`Alternates: ${S.skin.features.join(", ")}`);
   for (const st of S.styles) { const n = Object.keys(st.glyphs || {}).length; if (n) rows.push(`${st.name}: ${n} glyph${n > 1 ? "s" : ""} ${isBlank() ? "drawn" : "redrawn"} in the editor`); }
+  const kp = (S.kern || []).filter(p => p.v).length; if (kp) rows.push(`${kp} kerning pair${kp > 1 ? "s" : ""} adjusted`);
   if (S.fam.lineGap != null) rows.push(`Line gap ${S.fam.lineGap}`);
   return rows;
 }
@@ -645,13 +856,13 @@ async function doBuild(btn) {
   const e = nameProblem(S.exp.familyName); if (e) { toast(e); return; }
   if (!/^\d{1,3}\.\d{3}$/.test(S.exp.version)) { toast("Version should look like 1.000 or 0.200"); return; }
   btn.disabled = true;
-  const files = [], built = [], rec = recipe();
+  const files = [], built = [], ufos = [], rec = recipe();
   try {
     for (const [i, s] of S.styles.entries()) {
       btn.textContent = `Shaping ${s.name} (${i + 1} of ${S.styles.length})…`; setStatus(`${s.name}: fetching the full character set…`);
       const inst = isBlank() ? MODEL : E.fromJSON({ ...(await (await post("/api/instance", { family: S.base.family, file: S.base.file, axes: s.axes, features: S.skin.features, full: true })).json()), kern: {} });
       setStatus(`${s.name}: reshaping every glyph…`);
-      const R = E.apply(withDrawings(inst, s.glyphs), { fam: S.fam, style: s, skin: S.skin });
+      const R = E.apply(withDrawings(inst, drawingsFor(s)), { fam: S.fam, style: s, skin: S.skin });
       const glyphs = {}; for (const [n, g] of R.glyphs) glyphs[n] = E.pack(g);
       setStatus(`${s.name}: compiling TTF, OTF and WOFF2…`);
       const outlines = { glyphs, slits: R.slits };
@@ -659,7 +870,9 @@ async function doBuild(btn) {
       const res = await (await postBig("/api/buildstyle", { recipe: rec, style: s, outlines })).json();
       for (const [path, b64] of Object.entries(res.files)) if (!path.startsWith("WOFF2/") || res.keepWoff2) files.push([path, b64ToBytes(b64)]);
       built.push({ ps: res.ps, style: s, woff2: Object.entries(res.files).find(([p]) => p.startsWith("WOFF2/"))[1] });
+      if (S.exp.formats.includes("ufo")) { const dir = `Sources/${res.ps}.ufo`; files.push(...ufoFiles(dir, R, inst, s, S.exp.familyName.trim())); ufos.push({ dir, s }); }
     }
+    const ds = designspace(S.exp.familyName.trim(), ufos); if (ds) files.push([`${S.exp.familyName.trim().replace(/[^A-Za-z0-9]/g, "") || "Family"}.designspace`, new TextEncoder().encode(ds)]);
     btn.textContent = "Packaging…";
     const ex = await (await postBig("/api/extras", { recipe: rec, built, changes: changeList() })).json();
     for (const [path, text] of Object.entries(ex.files)) files.push([path, new TextEncoder().encode(text)]);
@@ -689,11 +902,11 @@ function zipFiles(entries) {
   return new Blob([...parts, ...central, end], { type: "application/zip" });
 }
 function recipe() {
-  return { tool: "MRAD Type Lab", version: "0.3", base: S.base, fam: S.fam, styles: S.styles, skin: S.skin, familyName: S.exp.familyName.trim(), formats: S.exp.formats, meta: { designer: S.exp.designer.trim(), version: S.exp.version } };
+  return { tool: "MRAD Type Lab", version: "0.4", base: S.base, fam: S.fam, styles: S.styles, kern: S.kern, skin: S.skin, familyName: S.exp.familyName.trim(), formats: S.exp.formats, meta: { designer: S.exp.designer.trim(), version: S.exp.version } };
 }
 function fromRecipe(r) {
   if (!r?.base?.family) throw new Error("bad");
-  return migrate({ v: 3, step: "construction", base: r.base, fam: r.fam, styles: r.styles || [], active: 0, skin: r.skin, exp: { familyName: r.familyName || "", formats: r.formats, designer: r.meta?.designer || "", version: r.meta?.version || "0.100" }, ui: S.ui });
+  return migrate({ v: 3, step: "construction", base: r.base, fam: r.fam, styles: r.styles || [], kern: r.kern || [], active: 0, skin: r.skin, exp: { familyName: r.familyName || "", formats: r.formats, designer: r.meta?.designer || "", version: r.meta?.version || "0.100" }, ui: S.ui });
 }
 
 /* ---------- drawing: every view is the engine's outlines, as SVG ---------- */
@@ -723,7 +936,7 @@ function frame() {
     c.append(h("div", { class: "empty" }, h("span", { class: "mono quiet" }, "Preview"), h("p", { class: "display" }, "Choose a foundation"), h("p", { class: "fine" }, "Pick an open-source font on the left. You'll see the full alphabet here, reshaping live as you drag.")));
     return;
   }
-  const foundation = baseFont(), base = withDrawings(foundation, style().glyphs);
+  const foundation = baseFont(), base = withDrawings(foundation, drawingsFor(style()));
   const text = viewText() + (G.ch || "");
   const names = new Set(); for (const ch of text) { const n = base.cmap.get(ch.codePointAt(0)); if (n) names.add(n); }
   const sp = base.cmap.get(32); if (sp) names.add(sp);
@@ -739,11 +952,12 @@ function frame() {
 }
 function layout(font, text, s) {
   const st = s || style(), upm = font.upm, track = (st.track || 0) * upm, word = (st.word || 0) * upm, kf = (st.kern ?? 100) / 100;
-  const items = []; let x = 0, prev = null;
+  const items = [], X = extraKern(font); let x = 0, prev = null;
   for (const ch of text) {
     const n = font.cmap.get(ch.codePointAt(0)); if (!n) { prev = null; continue; }
     const g = font.glyphs.get(n); if (!g) continue;
     if (prev && font.kern[prev]) x += (font.kern[prev][n] || 0) * kf;
+    if (prev && X.size) x += X.get(prev + "\u0000" + n) || 0;
     items.push({ n, ch, x, a: g.a });
     x += g.a + track + (ch === " " ? word : 0); prev = n;
   }
@@ -852,13 +1066,15 @@ function openEditor(ch) {
   const st = style(), found = FRAME.foundation, fg = found.glyphs.get(name);
   const editable = n => E.simplifyCubic(E.quadToCubic(E.contoursOf(n, found)), found.upm / 500); // fewer, cleaner points
   const fromFont = () => ({ a: fg ? fg.a : 600, c: editable(name) });
-  const current = st.glyphs[name] || fromFont();
+  const current = st.glyphs[name] || drawingsFor(st)[name] || fromFont();
   const M = found.metrics;
-  const starters = GLYPHS.filter(c => c !== ch && found.cmap.get(c.codePointAt(0))).map(c => ({ ch: c, get: () => { const n = found.cmap.get(c.codePointAt(0)); return st.glyphs[n] ? JSON.parse(JSON.stringify(st.glyphs[n])) : { a: found.glyphs.get(n).a, c: editable(n) }; } }));
+  const fromStyles = S.styles.filter(x => x !== st && x.glyphs && x.glyphs[name]).map(x => ({ id: `style:${x.name}`, label: `${ch} in ${x.name}`, get: () => JSON.parse(JSON.stringify(x.glyphs[name])) }));
+  const starters = fromStyles.concat(GLYPHS.filter(c => c !== ch && found.cmap.get(c.codePointAt(0))).map(c => ({ ch: c, get: () => { const n = found.cmap.get(c.codePointAt(0)); return st.glyphs[n] ? JSON.parse(JSON.stringify(st.glyphs[n])) : { a: found.glyphs.get(n).a, c: editable(n) }; } })));
   const host = $(".stage-body");
   ED = TLEditor.open({
     host, name, ch, drawing: current, ghost: isBlank() ? null : E.contoursOf(name, found),
     metrics: { xh: M.xh, cap: M.cap, asc: M.asc, desc: M.desc, upm: found.upm }, starters,
+    autoSpace: d => autoSpaceDrawing(name, d, withDrawings(found, drawingsFor(style())), style().air || 100),
     onChange: d => { style().glyphs[name] = d; saveSoon(); schedule(); },
     onRevert: () => { delete style().glyphs[name]; saveSoon(); schedule(); return isBlank() ? { a: 600, c: [] } : fromFont(); },
     onClose: () => { ED = null; save(); renderPanel(); schedule(); },
@@ -896,7 +1112,7 @@ function drawInspector() {
   if (!n) { el.append(h("p", { class: "fine" }, "This foundation doesn't contain that character.")); return; }
   const bb = E.resolvedBox(n, B.glyphs, B), ab = E.resolvedBox(n, A.glyphs, A);
   const ba = B.glyphs.get(n).a, aa = A.glyphs.get(n).a;
-  el.append(h("div", { class: "insp-title" }, h("span", { class: "insp-ch" }, G.ch), h("div", {}, h("b", {}, n), h("div", { class: "fine" }, `U+${G.ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")} · ${style().name}${style().glyphs[n] ? " · redrawn" : ""}`))));
+  el.append(h("div", { class: "insp-title" }, h("span", { class: "insp-ch" }, G.ch), h("div", {}, h("b", {}, n), h("div", { class: "fine" }, `U+${G.ch.codePointAt(0).toString(16).toUpperCase().padStart(4, "0")} · ${style().name}${style().glyphs[n] ? " · key drawing" : drawingsFor(style())[n] ? " · blended from your key weights" : ""}`))));
   el.append(h("button", { class: "btn primary wide", onclick: () => openEditor(G.ch) }, style().glyphs[n] ? "Edit your drawing" : isBlank() ? "Draw this letter" : "Edit outline"));
   el.append(h("div", { class: "seg small" }, [["overlay", "Overlay"], ["before", "Before"], ["after", "After"]].map(([m, l]) => h("button", { "aria-pressed": G.mode === m, onclick: () => { G.mode = m; drawInspector(); } }, l))));
   const box = h("div", { class: "insp-svg" }); box.append(glyphSvg(B, A, n)); el.append(box);

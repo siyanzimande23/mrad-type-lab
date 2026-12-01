@@ -425,6 +425,7 @@ def build_style(req):
     tl.apply_tracking(font, float(style.get("track", 0)) * upm)
     tl.apply_word_space(font, float(style.get("word", 0)) * upm)
     _shape.kerning(font, style.get("kern", 100) or 100)
+    _shape.add_pairs(font, recipe.get("kern") or [])
     _shape.line_spacing(font, fam.get("lineGap"))
     _shape.fit_vertical_metrics(font)
     slant = float(style.get("slant", 0) or 0)
@@ -487,7 +488,7 @@ def readme(name, base, lic, built, recipe, changes):
                   f"The family stays under the {lic['kind']} licence (see the licence file): free to use, including for clients,\nbut it can't be sold on its own.")
     return f"""# {name}
 
-Made with MRAD Type Lab (v0.4 beta) by {tl.HOLDER}.
+Made with MRAD Type Lab (v0.5 beta) by {tl.HOLDER}.
 
 {origin}
 
