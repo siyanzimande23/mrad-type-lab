@@ -787,7 +787,9 @@
     const inside = (pt, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > pt[1]) !== (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
     return contours.map((ct, i) => {
       if (polys[i].length < 3) return ct;
-      const depth = polys.reduce((d, poly, j) => d + (j !== i && poly.length > 2 && inside(polys[i][0], poly) ? 1 : 0), 0);
+      // a contour is a counter only when it sits wholly inside another: overlapping shapes (brush strokes, crossing bars) stay filled
+      const within = (a, b) => { const st = Math.max(1, Math.floor(a.length / 16)); for (let k = 0; k < a.length; k += st) if (!inside(a[k], b)) return false; return true; };
+      const depth = polys.reduce((d, poly, j) => d + (j !== i && poly.length > 2 && within(polys[i], poly) ? 1 : 0), 0);
       const cw = area(polys[i]) < 0, wantCw = depth % 2 === 0;
       return cw === wantCw ? ct : ct.slice().reverse();
     });

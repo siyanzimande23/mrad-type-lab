@@ -327,3 +327,9 @@ input[type=range].banded:disabled{opacity:.4}
 .kern-prev svg{max-width:100%;height:auto;max-height:40px}
 .kern-v{text-align:right;font-size:12px}
 .kern-row input[type=range]{width:100%}
+.ed-rubber{fill:none;stroke:var(--steel);stroke-width:1.2;stroke-dasharray:5 4;pointer-events:none}
+.ed-close{fill:none;stroke:var(--charcoal);stroke-width:1.5;pointer-events:none}
+.ed-brush-live{fill:none;stroke:var(--charcoal);stroke-opacity:.55;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.ed-brush input[type=range]{width:88px;accent-color:var(--charcoal)}
+.ed-brush .sel-sm{padding:5px 9px;border-radius:8px;font-size:12px}
+.ed-brush[hidden],.ed-brush label[hidden]{display:none}

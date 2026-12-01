@@ -226,6 +226,7 @@ async function restoreBase() {
   if (isBlank()) { INFO = blankInfo(S.base.family); await loadModel(); if (!S.styles.length) S.styles = [newStyle("Regular")]; render(); return; }
   try {
     INFO = await (await api(`/api/info?family=${encodeURIComponent(S.base.family)}`)).json();
+    if (INFO.file && S.base.file !== INFO.file) { S.base.file = INFO.file; save(); }  // keep the saved file name current
     await loadModel();
     if (!S.styles.length) S.styles = [makeStyle("Regular")];
     render(); settle();
